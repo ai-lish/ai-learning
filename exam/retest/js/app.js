@@ -66,10 +66,14 @@
       'assessment.s4ch1.description': '第一章一元二次方程 · Q7、Q8、Q9、Q10、Q12 · 21 分',
       'assessment.s4class4.name': '4CD3 班測4 補測（Ch2–3 及初中課題）',
       'assessment.s4class4.description': 'V1 固定題目；V2 起可持續生成 · 30 分 · 25 分鐘',
+      'assessment.s4class5.name': '4CD3 班測5 補測（多項式）',
+      'assessment.s4class5.description': '多項式及考試卷一 Q24 題型 · V1 固定；V2 起生成 · 25 分 · 25 分鐘',
       'assessment.m2test3.name': 'M2 Test 3 補測（二項式定理）',
       'assessment.m2test3.description': '二項式定理 · 4 題 · 20 分',
       'assessment.m2test4.name': 'M2 Test 4 補測',
       'assessment.m2test4.description': '數學歸納法、二項式定理及三角學 · 5 題 · 20 分',
+      'assessment.m2test5.name': 'M2 Test 5 補測（弧度及三角函數）',
+      'assessment.m2test5.description': '弧度及三角函數 · V1 固定；V2 起生成 · 20 分 · 25 分鐘',
       'generator.eyebrow': '出卷設定',
       'generator.title': '產生補測',
       'field.assessment': '補測',
@@ -186,10 +190,14 @@
       'assessment.s4ch1.description': 'Quadratic equations · Questions 7, 8, 9, 10 and 12 · 21 marks',
       'assessment.s4class4.name': '4CD3 Class Test 4 Retest (Chapters 2–3 and junior topics)',
       'assessment.s4class4.description': 'Fixed V1; generate more versions from V2 · 30 marks · 25 minutes',
+      'assessment.s4class5.name': '4CD3 Class Test 5 Retest (Polynomials)',
+      'assessment.s4class5.description': 'Polynomials and HKDSE Paper 1 Q24 type · Fixed V1; generated from V2 · 25 marks · 25 minutes',
       'assessment.m2test3.name': 'M2 Test 3 Retest (Binomial Theorem)',
       'assessment.m2test3.description': 'Binomial theorem · 4 questions · 20 marks',
       'assessment.m2test4.name': 'M2 Test 4 Retest',
       'assessment.m2test4.description': 'Mathematical induction, binomial theorem and trigonometry · 5 questions · 20 marks',
+      'assessment.m2test5.name': 'M2 Test 5 Retest (Radian Measure and Trigonometric Functions)',
+      'assessment.m2test5.description': 'Radian measure and trigonometric functions · Fixed V1; generated from V2 · 20 marks · 25 minutes',
       'generator.eyebrow': 'Paper settings',
       'generator.title': 'Generate a retest',
       'field.assessment': 'Retest',
@@ -299,6 +307,13 @@
       script: './js/s4-class-test-4.js', exportName: 'RetestS4ClassTest4'
     },
     {
+      id: 's4-class-test-5', grade: 's4', gradeLabelKey: 'grade.s4',
+      labelKey: 'assessment.s4class5.name', descriptionKey: 'assessment.s4class5.description', paperLanguage: 'zh',
+      filenameClass: '4CD3', filenameShort: '班測5',
+      firstGeneratedVersion: 2,
+      script: './js/s4-class-test-5.js', exportName: 'RetestS4ClassTest5'
+    },
+    {
       id: 'm2-test-3', grade: 'm2', gradeLabelKey: 'grade.m2',
       labelKey: 'assessment.m2test3.name', descriptionKey: 'assessment.m2test3.description', paperLanguage: 'en',
       filenameClass: 'M2', filenameShort: 'Test3',
@@ -311,6 +326,13 @@
       filenameClass: 'M2', filenameShort: 'Test4',
       firstGeneratedVersion: 3,
       script: './js/m2-test-4.js', exportName: 'RetestM2Test4'
+    },
+    {
+      id: 'm2-test-5', grade: 'm2', gradeLabelKey: 'grade.m2',
+      labelKey: 'assessment.m2test5.name', descriptionKey: 'assessment.m2test5.description', paperLanguage: 'en',
+      filenameClass: 'M2', filenameShort: 'Test5',
+      firstGeneratedVersion: 2,
+      script: './js/m2-test-5.js', exportName: 'RetestM2Test5'
     }
   ];
   var AUTH_TOAST_TEXT_KEYS = [
