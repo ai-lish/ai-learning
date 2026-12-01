@@ -182,7 +182,7 @@
     return {
       q1a: fraction(params.q1.p, params.q1.q), q1b: String(q1Area(params.q1)),
       q2a: q2Sec(params.q2), q2b: q2Cosec(params.q2),
-      q3a: '2\\cosec x', q3b: Q3_ROOTS[params.q3.value].join('\\;\\text{or}\\;'),
+      q3a: '2\\operatorname{cosec} x', q3b: Q3_ROOTS[params.q3.value].join('\\;\\text{or}\\;'),
       q4a: q4aValue(params.q4a), q4b: Q4B_TEXT[params.q4b.identity].right
     };
   }
@@ -245,8 +245,8 @@
         (q2.quadrant === 2 ? '$90^\\circ<\\theta<180^\\circ$' :
           q2.quadrant === 3 ? '$180^\\circ<\\theta<270^\\circ$' : '$270^\\circ<\\theta<360^\\circ$') +
         ', find, without using a calculator, the exact value of $\\sec\\theta$.',
-      q2b: 'Hence, find the exact value of $\\cosec\\theta$.',
-      q3a: 'Prove that $' + identity + '\\equiv 2\\cosec x$.',
+      q2b: 'Hence, find the exact value of $\\operatorname{cosec}\\theta$.',
+      q3a: 'Prove that $' + identity + '\\equiv 2\\operatorname{cosec} x$.',
       q3b: 'Hence, solve $' + identity + '=' + q3Rhs(params.q3.value) +
         '$ for $0\\leq x<2\\pi$.',
       q4a: 'Find the exact value of $' + q4aFnTex(q4a.fn) + '\\left(' + pi12(q4a.angle) + '\\right)$. ' +
@@ -266,14 +266,14 @@
     return [
       { text: '3(a) $' + form + '=' + middle + '$', mark: '(1M)' },
       { text: '      $=\\frac{' + numerator + '}{' + denominator + '}=\\frac{2}{\\sin x}$', mark: '(1M)' },
-      { text: '      $=2\\cosec x$. Hence, the identity is proved.', mark: '(1A)' }
+      { text: '      $=2\\operatorname{cosec} x$. Hence, the identity is proved.', mark: '(1A)' }
     ];
   }
   function q3Solve(params) {
     var roots = Q3_ROOTS[params.q3.value];
     var right = q3Rhs(params.q3.value);
     return [
-      { text: '3(b) From (a), $2\\cosec x=' + right + '$; hence, $\\sin x=' +
+      { text: '3(b) From (a), $2\\operatorname{cosec} x=' + right + '$; hence, $\\sin x=' +
         Q3_SIN_TEX[params.q3.value] + '$.', mark: '(1M)' },
       { text: '      The candidate angles in $0\\leq x<2\\pi$ are $' + roots.join('\\;\\text{or}\\;') + '$.', mark: '(1M)' },
       { text: '      All these angles are in the domain of the original expression. Therefore, $x=' + roots.join('\\;\\text{or}\\;') + '$.', mark: '(1A)' }
@@ -313,7 +313,7 @@
       { question: '1', text: '1(b) Area of sector $=\\frac12r^2\\theta=\\frac12(' + params.q1.radius + ')^2(' + theta + ')=' + q1AreaText + '\\,\\mathrm{cm}^2$.', mark: '(1M)(1A)' },
       { question: '2', text: '2(a) By Pythagoras\' theorem, the hypotenuse is $' + q2.hypotenuse + '$. Since $\\theta$ lies in Quadrant ' + q2.quadrant + ', ', mark: '(1M)' },
       { question: '2', text: '      $\\sec\\theta=' + q2Sec(q2) + '$.', mark: '(1A)' },
-      { question: '2', text: '2(b) Similarly, $\\cosec\\theta=' + q2Cosec(q2) + '$.', mark: '(1M)(1A)' }
+      { question: '2', text: '2(b) Similarly, $\\operatorname{cosec}\\theta=' + q2Cosec(q2) + '$.', mark: '(1M)(1A)' }
     ].concat(q3Proof(params), q3Solve(params));
     steps = steps.concat([
       { question: '4', text: '4(a) Using a compound-angle formula, expand $' + q4aFnTex(params.q4a.fn) + '\\left(' + pi12(q4a.angle) + '\\right)$.', mark: '(1M)' },

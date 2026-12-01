@@ -451,14 +451,14 @@
       return { kind: 'subquestion', label: label, alignWithQuestion: true,
         text: text, marks: marks, answerLineCount: lines || 2 };
     }
-    var q1 = [q(1, 'a', 'q1a', 1, 1), sub('b', questions.q1b, 1, 1)];
-    var q2 = [q(2, null, 'q2', 3, 7)];
-    var q3q4q5 = [q(3, null, 'q3', 2, 3), q(4, null, 'q4', 3, 3),
-      q(5, 'a', 'q5', 4, 2)];
-    q3q4q5.push(sub('b', '把 $f(x)$ 因式分解。', 2, 3));
-    var q6q7a = [q(6, null, 'q6', 4, 5), q(7, 'a', 'q7', 3, 4)];
-    var q7b = [q(7, 'b', 'q7b', 0, 1), sub('i', questions.q7bi, 2, 3),
-      sub('ii', questions.q7bii, 2, 3)];
+    var q1 = [q(1, 'a', 'q1a', MARKS['1a'], 1), sub('b', questions.q1b, MARKS['1b'], 1)];
+    var q2 = [q(2, null, 'q2', MARKS['2'], 7)];
+    var q3q4q5 = [q(3, null, 'q3', MARKS['3'], 3), q(4, null, 'q4', MARKS['4'], 3),
+      q(5, 'a', 'q5', MARKS['5a'], 2)];
+    q3q4q5.push(sub('b', '把 $f(x)$ 因式分解。', MARKS['5b'], 3));
+    var q6q7a = [q(6, null, 'q6', MARKS['6'], 5), q(7, 'a', 'q7', MARKS['7a'], 4)];
+    var q7b = [q(7, 'b', 'q7b', 0, 1), sub('i', questions.q7bi, MARKS['7bi'], 3),
+      sub('ii', questions.q7bii, MARKS['7bii'], 3)];
     return [
       { withStudentInfo: true, blocks: q1.concat(q2) },
       { withStudentInfo: false, blocks: q3q4q5 },
