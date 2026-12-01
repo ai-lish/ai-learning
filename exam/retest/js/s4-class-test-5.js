@@ -91,6 +91,13 @@
     if (!terms.length) return '0';
     return (terms[0].charAt(0) === '+' ? terms[0].slice(1) : terms[0]) + terms.slice(1).join('');
   }
+  function multiplyPolynomials(left, right) {
+    var product = new Array(left.length + right.length - 1).fill(0);
+    left.forEach(function (a, i) {
+      right.forEach(function (b, j) { product[i + j] += a * b; });
+    });
+    return product;
+  }
   function coefficientText(coefficient, variable) {
     if (!coefficient) return '0';
     var magnitude = Math.abs(coefficient), base = (magnitude === 1 ? '' : magnitude) + variable;
@@ -128,6 +135,20 @@
       return { coefficient: coefficient, power: coefficients.length - index - 1 };
     });
   }
+  function q3SubstitutionEquation(params) {
+    var root = q3Root(params), rootText = Math.abs(root) === 0.5 ?
+      (root < 0 ? '-\\frac12' : '\\frac12') : signedInteger(root);
+    var argument = '(' + rootText + ')';
+    var expression = polynomialSubstitutionTerms(params.q3.coefficients).filter(function (item) {
+      return item.coefficient !== 0;
+    }).map(function (item, index) {
+      var negative = item.coefficient < 0, magnitude = Math.abs(item.coefficient);
+      var sign = index === 0 ? (negative ? '-' : '') : (negative ? '-' : '+');
+      return sign + (magnitude === 1 && item.power > 0 ? '' : magnitude) +
+        (item.power === 0 ? '' : argument + (item.power === 1 ? '' : '^{' + item.power + '}'));
+    }).join('') || '0';
+    return 'P(' + rootText + ')=' + expression;
+  }
   function shuffled(rng, length) {
     var order = [];
     for (var index = 0; index < length; index += 1) order.push(index);
@@ -138,36 +159,315 @@
     return order;
   }
   function q1Input(params) {
+    var degree = params.q1.coefficients.length - 1;
     return params.q1.order.map(function (index) {
-      return term(params.q1.coefficients[index], 3 - index);
+      return term(params.q1.coefficients[index], degree - index);
     }).join('').replace(/^\+/, '');
   }
   function q1Sorted(params) { return polynomial(params.q1.coefficients); }
-  function q1X2(params) { return params.q1.coefficients[1]; }
+  function q1X2(params) {
+    var degree = params.q1.coefficients.length - 1;
+    return params.q1.coefficients[degree - 2] || 0;
+  }
+  function q1Degree(params) { return params.q1.coefficients.length - 1; }
+  function q1Property(params) { return params.q1.property || 'x2'; }
+  function q1PropertyValue(params) {
+    var property = q1Property(params), coefficients = params.q1.coefficients;
+    if (property === 'degree') return q1Degree(params);
+    if (property === 'leading') return coefficients[0];
+    if (property === 'x2') return q1X2(params);
+    if (property === 'x') return coefficients[coefficients.length - 2] || 0;
+    return coefficients[coefficients.length - 1];
+  }
+  function q1PropertyLabel(params) {
+    return { degree: '次數', leading: '首項係數',
+      x2: '$x^2$ 的係數', x: '$x$ 的係數', constant: '常數項' }[q1Property(params)];
+  }
+  function q1PropertyQuestionText(params) {
+    var property = q1Property(params);
+    if (property === 'degree') return '寫出 $P(x)$ 的次數。';
+    if (property === 'leading') return '寫出 $P(x)$ 的首項係數。';
+    if (property === 'x2') return '寫出 $P(x)$ 中 $x^2$ 的係數。';
+    if (property === 'x') return '寫出 $P(x)$ 中 $x$ 的係數。';
+    return '寫出 $P(x)$ 的常數項。';
+  }
+  function q1PropertySignature(params) {
+    return q1Property(params) + '|' + q1PropertyValue(params);
+  }
   function q2DividendCoefficients(params) {
-    var quotient = params.q2.quotient, c = params.q2.divisorConstant;
-    return [quotient.a, quotient.b - quotient.a * c,
-      quotient.c - quotient.b * c, params.q2.remainder - quotient.c * c];
+    var quotient = q2QuotientCoefficients(params), divisor = q2DivisorCoefficients(params);
+    var product = multiplyPolynomials(divisor, quotient), degree = product.length - 1;
+    product[degree] += params.q2.remainder;
+    return product;
+  }
+  function q2DivisorCoefficients(params) {
+    var q = params.q2;
+    if (q.type === 'linear-2x') return [2, q.divisorConstant];
+    if (q.type === 'quadratic') return [1, q.divisorB, q.divisorC];
+    return [1, -q.divisorConstant];
+  }
+  function q2QuotientCoefficients(params) {
+    var q = params.q2;
+    if (q.type === 'quadratic') return [q.quotient.a, q.quotient.b];
+    return [q.quotient.a, q.quotient.b, q.quotient.c];
   }
   function q2Quotient(params) {
-    return polynomial([params.q2.quotient.a, params.q2.quotient.b, params.q2.quotient.c]);
+    return polynomial(q2QuotientCoefficients(params));
+  }
+  function q2DivisorText(params) {
+    var q = params.q2;
+    if (q.type === 'linear-2x') return polynomial([2, q.divisorConstant]);
+    if (q.type === 'quadratic') return polynomial([1, q.divisorB, q.divisorC]);
+    return linearDivisor(q.divisorConstant);
+  }
+  function q2RemainderPoint(params) {
+    var q = params.q2;
+    if (q.type === 'linear-2x') return -q.divisorConstant / 2;
+    if (q.type === 'quadratic') return null;
+    return q.divisorConstant;
+  }
+  function q2LongDivisionSteps(params) {
+    var divisor = q2DivisorCoefficients(params), remainder = q2DividendCoefficients(params).slice();
+    var divisorDegree = divisor.length - 1, quotientDegree = remainder.length - divisor.length;
+    var quotient = new Array(quotientDegree + 1).fill(0), lines = [];
+    while (remainder.length >= divisor.length && remainder.some(function (value) { return Math.abs(value) > 1e-9; })) {
+      while (remainder.length > 1 && Math.abs(remainder[0]) < 1e-9) remainder.shift();
+      if (remainder.length < divisor.length) break;
+      var power = remainder.length - divisor.length, factor = remainder[0] / divisor[0];
+      quotient[quotientDegree - power] = factor;
+      var monomial = new Array(power + 1).fill(0); monomial[0] = factor;
+      var product = multiplyPolynomials(divisor, monomial), padded = remainder.slice();
+      while (padded.length < product.length) padded.push(0);
+      var next = padded.map(function (value, index) { return value - (product[index] || 0); });
+      lines.push({ question: '2', text: (lines.length ? '　　　' : '2　') +
+        '相除首項，商式項為 $' + term(factor, power) + '$；$' + q2DivisorText(params) +
+        '$ 乘以 $' + term(factor, power) + '$ 得 $' + polynomial(product) + '$，相減後餘下 $' + polynomial(next) + '$。',
+        mark: lines.length ? '' : '(1M)' });
+      remainder = next;
+    }
+    lines.push({ question: '2', text: '　　　商式為 $' + polynomial(quotient) + '$。', mark: '(1A)' });
+    lines.push({ question: '2', text: '　　　餘式為 $' + polynomial(remainder) + '$。', mark: '(1A)' });
+    return lines;
+  }
+  function q3Root(params) {
+    if (params.q3.type === 'linear-2x-minus') return 0.5;
+    if (params.q3.type === 'linear-2x-plus') return -0.5;
+    if (params.q3.type === 'linear-x-minus') return params.q3.c;
+    return -params.q3.c;
+  }
+  function q3DivisorText(params) {
+    if (params.q3.type === 'linear-2x-minus') return '2x-1';
+    if (params.q3.type === 'linear-2x-plus') return '2x+1';
+    return linearDivisor(q3Root(params));
   }
   function q3Remainder(params) {
-    var c = params.q3.c, x = -c, coefficients = params.q3.coefficients;
-    return coefficients[0] * x * x * x + coefficients[1] * x * x + coefficients[2] * x + coefficients[3];
+    var x = q3Root(params), coefficients = params.q3.coefficients;
+    return coefficients.reduce(function (value, coefficient) { return value * x + coefficient; }, 0);
+  }
+  function q3RemainderText(params) {
+    var value = q3Remainder(params);
+    var denominator = params.q3.type && params.q3.type.indexOf('linear-2x-') === 0 ?
+      Math.pow(2, params.q3.coefficients.length - 1) : 1;
+    return Number.isInteger(value) ? String(value) : fraction(Math.round(value * denominator), denominator);
   }
   function q4K(params) { return params.q4.k; }
-  function q5K(params) { return params.q5.q + params.q5.r - params.q5.p; }
+  function q4Root(params) { return params.q4.type ? params.q4.root : params.q4.c; }
+  function q4Remainder(params) { return params.q4.remainder; }
+  function q4RemainderText(params) {
+    var value = q4Remainder(params);
+    return Number.isInteger(value) ? String(value) : fraction(Math.round(value * 8), 8);
+  }
+  function q4DivisorText(params) {
+    return params.q4.divisorType === '2x-1' ? '2x-1' : linearDivisor(q4Root(params));
+  }
+  function q4ExpressionTerms(params, withK) {
+    var q = params.q4;
+    if (!q.type) return [
+      { coefficient: q.a, power: 3 }, { coefficient: 'k', power: 2 },
+      { coefficient: q.b, power: 1 }, { coefficient: q.d, power: 0 }
+    ];
+    if (q.type === 'leading-coefficient') return [
+      { coefficient: 'k', power: 3 }, { coefficient: q.a, power: 2 },
+      { coefficient: q.b, power: 1 }, { coefficient: q.d, power: 0 }
+    ];
+    if (q.type === 'constant-coefficient') return [
+      { coefficient: q.a, power: 3 }, { coefficient: q.b, power: 2 },
+      { coefficient: q.linear, power: 1 }, { coefficient: 'k', power: 0 }
+    ];
+    return [
+      { coefficient: q.a, power: 3 }, { coefficient: 'k', power: 2 },
+      { coefficient: q.b, power: 1 }, { coefficient: q.d, power: 0 }
+    ];
+  }
+  function q4Evaluate(params, x, includeK) {
+    var terms = q4ExpressionTerms(params), total = 0;
+    terms.forEach(function (item) {
+      var coefficient = item.coefficient === 'k' ? (includeK ? params.q4.k : 0) : item.coefficient;
+      total += coefficient * Math.pow(x, item.power);
+    });
+    return total;
+  }
+  function q4SubstitutedExpression(params, terms) {
+    var root = q4Root(params), rootText = root === 0.5 ? '\\frac12' : signedInteger(root);
+    var argument = '(' + rootText + ')';
+    return terms.map(function (item, index) {
+      var coefficient = item.coefficient, negative = typeof coefficient === 'number' && coefficient < 0;
+      var magnitude = typeof coefficient === 'number' ? Math.abs(coefficient) : coefficient;
+      var factor = item.power === 0 ? '' : argument + (item.power === 1 ? '' : '^{' + item.power + '}');
+      var sign = index === 0 ? (negative ? '-' : '') : (negative ? '-' : '+');
+      return sign + (item.power > 0 && String(magnitude) === '1' ? '' : magnitude) + factor;
+    }).join('');
+  }
+  function q4GeneratedEquation(params) {
+    var terms = q4ExpressionTerms(params), left = q4SubstitutedExpression(params, terms);
+    if (params.q4.type === 'equal-remainders') {
+      var rootText = q4Root(params) === 0.5 ? '\\frac12' : q4Root(params);
+      return '$f(' + rootText + ')=g(' + rootText + ')$。';
+    }
+    return '$P(' + (q4Root(params) === 0.5 ? '\\frac12' : q4Root(params)) + ')=' + left + '=' + q4RemainderText(params) + '$。';
+  }
+  function q4SimplifiedEquation(params) {
+    var q = params.q4, root = q4Root(params), terms = q4ExpressionTerms(params), coefficient = 0, constant = 0;
+    terms.forEach(function (item) {
+      var value = Math.pow(root, item.power);
+      if (item.coefficient === 'k') coefficient += value;
+      else constant += item.coefficient * value;
+    });
+    var right = q.type === 'equal-remainders' ? q.g.reduce(function (value, item) {
+      return value * root + item;
+    }, 0) : q.remainder;
+    function numberText(value) {
+      return Number.isInteger(value) ? String(value) : fraction(Math.round(value * 8), 8);
+    }
+    function kTermText(value) {
+      var magnitude = numberText(Math.abs(value));
+      return (value < 0 ? '-' : '') + (Math.abs(value) === 1 ? '' : magnitude) + 'k';
+    }
+    var kTerm = kTermText(coefficient), constantText = numberText(Math.abs(constant));
+    var left;
+    if (q.type === 'constant-coefficient') {
+      left = constant === 0 ? '' : (constant < 0 ? '-' : '') + constantText;
+      if (coefficient !== 0) left += (left && coefficient > 0 ? '+' : coefficient < 0 ? '-' : '') +
+        kTermText(Math.abs(coefficient));
+    } else {
+      left = kTerm;
+      if (constant !== 0) left += (constant < 0 ? '-' : '+') + constantText;
+    }
+    if (constant === 0) {
+      left += (right < 0 ? '+' : '-') + numberText(Math.abs(right));
+      right = 0;
+    }
+    return '$' + left + '=' + numberText(right) + '$。';
+  }
   function q5Coefficients(params) {
+    if (params.q5.type) return params.q5.factors.reduce(function (coefficients, factor) {
+      return multiplyPolynomials(coefficients, factor);
+    }, [1]);
     var p = params.q5.p, q = params.q5.q, r = params.q5.r;
     return [1, q + r - p, q * r - p * (q + r), -p * q * r];
   }
+  function q5HiddenPower(params) { return params.q5.type ? params.q5.hiddenPower : 2; }
+  function q5K(params) { return q5Coefficients(params)[3 - q5HiddenPower(params)]; }
   function q5FactorText(params) {
+    if (params.q5.type) return params.q5.factors.map(function (factor) {
+      return '(' + polynomial(factor) + ')';
+    }).join('');
     return '(x-' + params.q5.p + ')(x+' + params.q5.q + ')(x+' + params.q5.r + ')';
   }
+  function q5KnownFactorText(params) {
+    if (!params.q5.type) return 'x-' + params.q5.p;
+    return polynomial(params.q5.factors[0]);
+  }
+  function q5Root(params) {
+    if (!params.q5.type) return params.q5.p;
+    return -params.q5.factors[0][1] / params.q5.factors[0][0];
+  }
+  function q5SubstitutionProof(params) {
+    var root = q5Root(params), rootText = root === 0.5 ? '\\frac12' : root === -0.5 ? '-\\frac12' : signedInteger(root);
+    var coefficients = q5Coefficients(params), hiddenIndex = 3 - q5HiddenPower(params);
+    var knownValue = coefficients.reduce(function (sum, coefficient, index) {
+      return sum + (index === hiddenIndex ? 0 : coefficient * Math.pow(root, 3 - index));
+    }, 0);
+    var kCoefficient = Math.pow(root, q5HiddenPower(params));
+    var constantText = Number.isInteger(Math.abs(knownValue)) ? String(Math.abs(knownValue)) : fraction(Math.round(Math.abs(knownValue) * 8), 8);
+    var coefficientTextValue = Number.isInteger(Math.abs(kCoefficient)) ? String(Math.abs(kCoefficient)) : fraction(Math.round(Math.abs(kCoefficient) * 8), 8);
+    var kTerm = (Math.abs(kCoefficient) === 1 ? '' : coefficientTextValue) + 'k';
+    return { rootText: rootText, equation: kTerm + (knownValue < 0 ? '-' : '+') + constantText + '=0' };
+  }
+  function q5ExpressionWithK(params) {
+    var coefficients = q5Coefficients(params), power = q5HiddenPower(params);
+    return coefficients.map(function (coefficient, index) {
+      var currentPower = coefficients.length - index - 1;
+      if (currentPower === power) return power === 0 ? '+k' : '+kx' + (power === 1 ? '' : '^{' + power + '}');
+      return term(coefficient, currentPower);
+    }).filter(Boolean).map(function (part, index) {
+      return index === 0 && part.charAt(0) === '+' ? part.slice(1) : part;
+    }).join('');
+  }
   function q6Remainder(params) {
-    var a = params.q6, x = -a.divisorShift;
+    var a = params.q6;
+    if (a.type) {
+      var remainderCondition = (a.conditions || []).filter(function (condition) { return condition.kind === 'remainder'; })[0];
+      return remainderCondition ? remainderCondition.value : 0;
+    }
+    var x = -a.divisorShift;
     return a.leading * x * x * x + a.a * x * x + a.b * x + a.constant;
+  }
+  function q6Coefficients(params) { return [params.q6.leading, params.q6.a, params.q6.b, params.q6.constant]; }
+  function q6PolynomialText(params) { return polynomial(q6Coefficients(params)); }
+  function q6SymbolicPolynomialText(params) {
+    var q = params.q6, leading = q.leading === 1 ? '' : String(q.leading);
+    return leading + 'x^{3}+ax^{2}+bx' + term(q.constant, 0);
+  }
+  function q6Conditions(params) {
+    if (params.q6.type) return params.q6.conditions;
+    return [{ kind: 'factor', root: params.q6.root },
+      { kind: 'remainder', root: -params.q6.divisorShift, value: q6Remainder(params) }];
+  }
+  function q6EquationAt(params, condition) {
+    var x = condition.root, q = params.q6;
+    var lhs = linearCombinationText([
+      { coefficient: x * x, variable: 'a' }, { coefficient: x, variable: 'b' }
+    ]);
+    var rhs = (condition.kind === 'factor' ? 0 : condition.value) - q.leading * x * x * x - q.constant;
+    return { x: x, lhs: lhs + '=' + signedInteger(rhs), rhs: rhs };
+  }
+  function q6UniqueDeterminant(params) {
+    var conditions = q6Conditions(params).slice(0, 2);
+    if (!conditions || conditions.length < 2) return 0;
+    var x = conditions[0].root, y = conditions[1].root;
+    return x * x * y - y * y * x;
+  }
+  function q6VariantSteps(params) {
+    var conditions = q6Conditions(params), equations = conditions.slice(0, 2).map(function (condition) {
+      var terms = [{ coefficient: params.q6.leading, power: 3 }, { coefficient: 'a', power: 2 },
+        { coefficient: 'b', power: 1 }, { coefficient: params.q6.constant, power: 0 }];
+      return { condition: condition, equation: substitutionEquation('g', terms, condition.root) };
+    });
+    if (params.q6.type === 'quadratic-factor') {
+      var quadratic = conditions[0].coefficients;
+      var quotientConstant = params.q6.constant / quadratic[2];
+      var quotient = params.q6.leading === 1 ? 'x+c' : '2x+c';
+      var constantTermEquation = (quadratic[2] === -1 ? '−c' : quadratic[2] === 1 ? 'c' :
+        signedInteger(quadratic[2]) + 'c') + '=' + signedInteger(params.q6.constant);
+      var u = quadratic[1], v = quadratic[2], leading = params.q6.leading, constant = params.q6.constant;
+      var x2Constant = leading * u + quotientConstant;
+      var xConstant = leading * v + quotientConstant * u;
+      return [
+        { text: '6　設 $g(x)=(' + polynomial(quadratic) + ')(' + quotient + ')$。比較常數項：$' +
+          constantTermEquation + '$，得 $c=' + signedInteger(quotientConstant) + '$。', mark: '(1M)' },
+        { text: '　　　展開得 $g(x)=' + polynomial([leading, x2Constant, xConstant, constant]) +
+          '$。比較係數：$a=' + signedInteger(x2Constant) + '$，$b=' + signedInteger(xConstant) + '$。', mark: '(1M)' },
+        { text: '　　　因此 $a=' + params.q6.a + '$，$b=' + params.q6.b + '$。', mark: '(1A)(1A)' }
+      ];
+    }
+    return [
+      { text: '6　$' + equations[0].equation + '=' + (equations[0].condition.kind === 'factor' ? '0' :
+        signedInteger(equations[0].condition.value)) + '$。', mark: '(1M)' },
+      { text: '　　　$' + equations[1].equation + '=' + (equations[1].condition.kind === 'factor' ? '0' :
+        signedInteger(equations[1].condition.value)) + '$。', mark: '(1M)' },
+      { text: '　　　解聯立方程，得 $a=' + params.q6.a + '$ 及 $b=' + params.q6.b + '$。', mark: '(1A)(1A)' }
+    ];
   }
   function q7Discriminant(params) { return params.q7.n * params.q7.n - 4 * params.q7.m * params.q7.k; }
   function integerSqrt(value) { var root = Math.floor(Math.sqrt(value)); return root * root === value ? root : -1; }
@@ -177,17 +477,41 @@
   }
   function q7Formula(params) {
     var q = params.q7;
+    if (q.typeA) {
+      var constant = fraction(q.n * q.n, q.m * q.m);
+      var coefficient = fraction(q.typeA === 'sum-squares' ? 2 : 4, q.m);
+      return constant + '-' + (coefficient === '1' ? '' : coefficient) + 'k';
+    }
+    if (q.typeA === 'sum-squares') return '\\frac{' + (q.n * q.n) + '-' + (2 * q.m) + 'k}{' + q.m * q.m + '}';
     return '\\frac{' + (q.n * q.n) + '-' + (4 * q.m) + 'k}{' + q.m * q.m + '}';
+  }
+  function q7SumSquares(params) {
+    var q = params.q7;
+    return fraction(q.n * q.n - 2 * q.m * q.k, q.m * q.m);
+  }
+  function q7BiiType(params) { return params.q7.typeBii || 'intersects-minimum'; }
+  function q7BiiAnswer(params) {
+    var q = params.q7, quotient = q7Discriminant(params) / (4 * q.m);
+    if (!q.typeBii) return 1;
+    if (q.typeBii === 'intersects-minimum') return 1;
+    if (q.typeBii === 'no-intersection-minimum') return Math.floor(quotient) + 1;
+    if (q.typeBii === 'intersects-maximum') return Math.floor(quotient);
+    if (q.typeBii === 'no-intersection-maximum') return Math.ceil(-quotient) - 1;
+    if (q.typeBii === 'tangent-negative') return -quotient;
+    return quotient;
+  }
+  function q7BiiSign(params) {
+    return ['no-intersection-maximum', 'tangent-negative'].indexOf(q7BiiType(params)) >= 0 ? '-' : '+';
   }
   function answersFor(params) {
     return {
-      q1a: q1Sorted(params), q1b: '3|' + q1X2(params),
+      q1a: q1Sorted(params), q1b: params.q1.property ? q1PropertySignature(params) : '3|' + q1X2(params),
       q2a: q2Quotient(params), q2b: String(params.q2.remainder),
-      q3: String(q3Remainder(params)), q4: String(q4K(params)),
+      q3: q3RemainderText(params), q4: String(q4K(params)),
       q5a: String(q5K(params)), q5b: q5FactorText(params),
       q6: params.q6.a + '|' + params.q6.b,
       q7a: q7Formula(params),
-      q7bi: String(params.q7.k), q7bii: '1'
+      q7bi: String(params.q7.k), q7bii: String(q7BiiAnswer(params))
     };
   }
   function isSameAnswer(key, candidate, baseline) {
@@ -209,56 +533,100 @@
     }
     throw new Error('No non-repeating candidate remains for V' + version + ' ' + key + '.');
   }
-  function randomQ1(version, previous) {
+  function randomQ1(version, previous, type) {
     var rng = rngFor(ID + '|V' + version + '|q1');
     for (var attempt = 0; attempt < 1000; attempt += 1) {
-      var coefficients = [nonzero(rng, -9, 9), nonzero(rng, -9, 9), nonzero(rng, -9, 9), nonzero(rng, -9, 9)];
-      var candidate = { q1: { coefficients: coefficients, order: shuffled(rng, 4) } };
+      var degree = type === 'quartic-four-terms' || type === 'quartic-five-terms' ? 4 : 3;
+      var termCount = type === 'quartic-five-terms' ? 5 : 4;
+      var coefficients = new Array(degree + 1).fill(0);
+      coefficients[0] = nonzero(rng, -9, 9);
+      shuffled(rng, degree).map(function (index) { return index + 1; }).slice(0, termCount - 1).forEach(function (index) {
+        coefficients[index] = nonzero(rng, -9, 9);
+      });
+      var property = ['degree', 'leading', 'x2', 'x', 'constant'][(version - 2) % 5];
+      var candidate = { q1: { coefficients: coefficients, order: shuffled(rng, degree + 1), property: property } };
       if (noRepeat('q1a', q1Sorted(candidate), previous) &&
-          noRepeat('q1b', '3|' + q1X2(candidate), previous)) return candidate.q1;
+          noRepeat('q1b', q1PropertySignature(candidate), previous)) return candidate.q1;
     }
     throw new Error('Could not generate a unique Q1 for V' + version + '.');
   }
-  function randomQ2(version, previous) {
+  function randomQ2(version, previous, type) {
     var rng = rngFor(ID + '|V' + version + '|q2');
     for (var attempt = 0; attempt < 5000; attempt += 1) {
-      var candidate = { q2: { divisorConstant: rng(-3, 3), quotient: {
-        a: nonzero(rng, -5, 5), b: rng(-5, 5), c: rng(-5, 5)
-      }, remainder: nonzero(rng, -9, 9) } };
-      if (candidate.q2.divisorConstant === 0) continue;
+      var q2;
+      if (type === 'linear-2x') {
+        q2 = { type: type, divisorConstant: rng(0, 1) === 0 ? -1 : 1, quotient: {
+          a: 2 * nonzero(rng, -2, 2), b: rng(-5, 5), c: rng(-5, 5)
+        }, remainder: nonzero(rng, -9, 9) };
+      } else if (type === 'quadratic') {
+        q2 = { type: type, divisorB: rng(-3, 3), divisorC: nonzero(rng, -4, 4),
+          quotient: { a: nonzero(rng, -5, 5), b: rng(-5, 5) }, remainder: nonzero(rng, -9, 9) };
+      } else {
+        q2 = { type: 'linear-x', divisorConstant: nonzero(rng, -3, 3), quotient: {
+          a: nonzero(rng, -5, 5), b: rng(-5, 5), c: rng(-5, 5)
+        }, remainder: nonzero(rng, -9, 9) };
+      }
+      var candidate = { q2: q2 };
       if (noRepeat('q2a', q2Quotient(candidate), previous) &&
           noRepeat('q2b', String(candidate.q2.remainder), previous)) return candidate.q2;
     }
     throw new Error('Could not generate a unique Q2 for V' + version + '.');
   }
-  function randomQ3(version, previous) {
+  function randomQ3(version, previous, type) {
     var rng = rngFor(ID + '|V' + version + '|q3');
     for (var attempt = 0; attempt < 5000; attempt += 1) {
-      var candidate = { q3: { c: nonzero(rng, -3, 3), coefficients: [
-        rng(-9, 9), rng(-9, 9), rng(-9, 9), rng(-9, 9)
-      ] } };
+      var divisorConstant = type === 'linear-x-minus' || type === 'linear-x-plus' ? nonzero(rng, -3, 3) : 0;
+      var degree = version % 2 === 0 ? 3 : 4;
+      var coefficients = [nonzero(rng, -9, 9)];
+      while (coefficients.length <= degree) coefficients.push(rng(-9, 9));
+      var candidate = { q3: { type: type, c: divisorConstant, divisorConstant: divisorConstant,
+        coefficients: coefficients } };
       var remainder = q3Remainder(candidate);
-      if (Math.abs(remainder) <= 60 && noRepeat('q3', String(remainder), previous)) return candidate.q3;
+      if (Math.abs(remainder) <= 60 && noRepeat('q3', q3RemainderText(candidate), previous)) return candidate.q3;
     }
     throw new Error('Could not generate a unique Q3 for V' + version + '.');
   }
-  function randomQ4(version, previous) {
+  function randomQ4(version, previous, type) {
     var rng = rngFor(ID + '|V' + version + '|q4');
     for (var attempt = 0; attempt < 5000; attempt += 1) {
-      var k = nonzero(rng, -6, 6), divisor = nonzero(rng, -3, 3);
+      var k = nonzero(rng, -6, 6), root = type === 'constant-coefficient' ? 0.5 : nonzero(rng, -3, 3);
       var a = nonzero(rng, -6, 6), b = nonzero(rng, -6, 6), d = nonzero(rng, -6, 6);
-      var remainder = a * divisor * divisor * divisor + k * divisor * divisor + b * divisor + d;
-      var candidate = { q4: { a: a, b: b, c: divisor, d: d, k: k, remainder: remainder } };
+      var q4;
+      if (type === 'constant-coefficient') {
+        var linear = nonzero(rng, -6, 6), remConstant = a * root * root * root + b * root * root + linear * root + k;
+        q4 = { type: type, root: root, divisorType: '2x-1', a: a, b: b, linear: linear,
+          d: d, k: k, remainder: remConstant };
+      } else if (type === 'leading-coefficient') {
+        var remLeading = k * root * root * root + a * root * root + b * root + d;
+        q4 = { type: type, root: root, a: a, b: b, d: d, k: k, remainder: remLeading };
+      } else if (type === 'equal-remainders') {
+        var g = [nonzero(rng, -5, 5), rng(-5, 5), rng(-5, 5), nonzero(rng, -5, 5)];
+        var candidateK = (g[0] * Math.pow(root, 3) + g[1] * root * root + g[2] * root + g[3] -
+          a * Math.pow(root, 3) - b * root - d) / (root * root);
+        if (!Number.isInteger(candidateK) || candidateK === 0 || Math.abs(candidateK) > 6) continue;
+        k = candidateK;
+        q4 = { type: type, root: root, a: a, b: b, d: d, k: k, g: g,
+          remainder: g[0] * Math.pow(root, 3) + g[1] * root * root + g[2] * root + g[3] };
+      } else {
+        var remX2 = a * root * root * root + k * root * root + b * root + d;
+        q4 = { type: type, root: root, a: a, b: b, d: d, k: k, remainder: remX2 };
+      }
+      var candidate = { q4: q4 };
       if (noRepeat('q4', String(k), previous)) return candidate.q4;
     }
     throw new Error('Could not generate a unique Q4 for V' + version + '.');
   }
-  function randomQ5(version, previous) {
+  function randomQ5(version, previous, type) {
     var candidates = [];
     for (var p = 1; p <= 5; p += 1) {
       for (var q = 1; q <= 5; q += 1) {
         for (var r = 1; r <= 5; r += 1) {
-          if (q !== r) candidates.push({ q5: { p: p, q: q, r: r } });
+          if (q === r) continue;
+          var factors = type === 'factor-x-plus' ? [[1, p], [1, -q], [1, -r]] :
+            type === 'factor-2x-minus-one' ? [[2, -1], [1, -q], [1, -r]] :
+              [[1, -p], [1, q], [1, r]];
+          var hiddenPower = type === 'hidden-x-coefficient' ? 1 : type === 'hidden-constant' ? 0 : 2;
+          candidates.push({ q5: { type: type, p: p, q: q, r: r, factors: factors, hiddenPower: hiddenPower } });
         }
       }
     }
@@ -267,17 +635,46 @@
         { key: 'q5b', value: q5FactorText(candidate) }];
     }).q5;
   }
-  function randomQ6(version, previous) {
+  function randomQ6(version, previous, type) {
     var rng = rngFor(ID + '|V' + version + '|q6');
     for (var attempt = 0; attempt < 12000; attempt += 1) {
-      var leading = rng(1, 2), a = rng(-6, 6), b = rng(-6, 6);
-      var root = nonzero(rng, -3, 3), divisorShift = nonzero(rng, -3, 3);
-      if (root + divisorShift === 0) continue;
-      var rootValue = leading * root * root * root + a * root * root + b * root + 6;
-      if (rootValue !== 0) continue;
-      var candidate = { q6: { leading: leading, a: a, b: b, constant: 6,
-        root: root, divisorShift: divisorShift } };
-      if (Math.abs(a) <= 6 && Math.abs(b) <= 6 && noRepeat('q6', a + '|' + b, previous)) return candidate.q6;
+      var leading = rng(1, 2), a, b, constant, conditions, q6;
+      if (type === 'two-factors') {
+        var roots = [nonzero(rng, -2, 2), nonzero(rng, -2, 2), nonzero(rng, -2, 2)];
+        if (roots[0] === roots[1]) continue;
+        var factorCoefficients = [leading, -leading * (roots[0] + roots[1] + roots[2]),
+          leading * (roots[0] * roots[1] + roots[0] * roots[2] + roots[1] * roots[2]),
+          -leading * roots[0] * roots[1] * roots[2]];
+        a = factorCoefficients[1]; b = factorCoefficients[2]; constant = factorCoefficients[3];
+        conditions = [{ kind: 'factor', root: roots[0] }, { kind: 'factor', root: roots[1] }];
+      } else if (type === 'two-remainders') {
+        var x1 = nonzero(rng, -3, 3), x2 = nonzero(rng, -3, 3);
+        if (x1 === x2) continue;
+        a = rng(-6, 6); b = rng(-6, 6); constant = 6;
+        conditions = [x1, x2].map(function (x) { return { kind: 'remainder', root: x,
+          value: leading * x * x * x + a * x * x + b * x + constant }; });
+      } else if (type === 'quadratic-factor') {
+        var u = rng(-2, 2), v = nonzero(rng, -2, 2), quotientRoot = nonzero(rng, -2, 2);
+        a = leading * (u - quotientRoot); b = leading * (v - u * quotientRoot);
+        constant = -leading * v * quotientRoot;
+        conditions = [{ kind: 'quadratic-factor', coefficients: [1, u, v] }];
+      } else {
+        var root = nonzero(rng, -3, 3), remainderRoot = nonzero(rng, -3, 3);
+        if (root === remainderRoot) continue;
+        a = rng(-6, 6); b = rng(-6, 6);
+        constant = -leading * root * root * root - a * root * root - b * root;
+        conditions = [{ kind: 'factor', root: root }, { kind: 'remainder', root: remainderRoot,
+          value: leading * remainderRoot * remainderRoot * remainderRoot + a * remainderRoot * remainderRoot +
+            b * remainderRoot + constant }];
+      }
+      if (Math.abs(a) > 6 || Math.abs(b) > 6) continue;
+      q6 = { type: type, leading: leading, a: a, b: b, constant: constant, conditions: conditions };
+      if (type === 'factor-and-remainder') {
+        q6.root = conditions[0].root;
+        q6.divisorShift = -conditions[1].root;
+      }
+      var candidate = { q6: q6 };
+      if (noRepeat('q6', a + '|' + b, previous)) return candidate.q6;
     }
     throw new Error('Could not generate a unique Q6 for V' + version + '.');
   }
@@ -296,18 +693,51 @@
     return candidates;
   }
   var Q7_POOL = q7Candidates();
-  function randomQ7(version, previous) {
-    return selectCandidate(version, 'q7', Q7_POOL, previous, function (candidate) {
+  function randomQ7(version, previous, typeA, typeBi, typeBii) {
+    var candidates = Q7_POOL.map(function (candidate) {
+      return { q7: Object.assign({}, candidate.q7, { typeA: typeA, typeBi: typeBi, typeBii: typeBii }) };
+    }).filter(function (candidate) {
+      var q = candidate.q7, d = q7Discriminant(candidate), denominator = 4 * q.m;
+      if (typeBii === 'intersects-maximum' && Math.floor(d / denominator) < 1) return false;
+      if (['tangent', 'tangent-positive', 'tangent-negative'].indexOf(typeBii) >= 0 &&
+          (d <= 0 || d % denominator !== 0)) return false;
+      return true;
+    });
+    return selectCandidate(version, 'q7', candidates, previous, function (candidate) {
       return [{ key: 'q7a', value: q7Formula(candidate) },
-        { key: 'q7bi', value: String(candidate.q7.k) }];
+        { key: 'q7bi', value: String(candidate.q7.k) },
+        { key: 'q7bii', value: String(q7BiiAnswer(candidate)) }];
     }).q7;
   }
   function generatedParams(version, previous) {
+    var q1Types = ['cubic-four-terms', 'quartic-four-terms', 'quartic-five-terms'];
+    var q2Types = ['linear-x', 'linear-2x', 'quadratic'];
+    var q3Types = ['linear-x-minus', 'linear-x-plus', 'linear-2x-minus', 'linear-2x-plus'];
+    var q4Types = ['x2-coefficient', 'leading-coefficient', 'constant-coefficient', 'equal-remainders'];
+    var q5Types = ['factor-x-minus', 'factor-x-plus', 'factor-2x-minus-one', 'hidden-x-coefficient', 'hidden-constant'];
+    var q6Types = ['factor-and-remainder', 'two-factors', 'two-remainders', 'quadratic-factor'];
+    var q7Types = ['difference-squared', 'sum-squares'];
+    var q1Type = q1Types[(version - 2) % q1Types.length];
+    var q2Type = q2Types[(version - 2) % q2Types.length];
+    var q3Type = q3Types[(version - 2) % q3Types.length];
+    var q4Type = q4Types[(version - 2) % q4Types.length];
+    var q5Type = q5Types[(version - 2) % q5Types.length];
+    var q6Type = q6Types[(version - 2) % q6Types.length];
+    var q7Type = q7Types[(version - 2) % q7Types.length];
+    var q7BiType = ((version - 2) % 4 === 0 ? 'alpha-difference' :
+      (version - 2) % 4 === 2 ? 'difference-of-squares' : 'sum-squares');
+    var q7BiiType = ['no-intersection-minimum', 'no-intersection-maximum', 'intersects-maximum',
+      'tangent-negative', 'tangent-positive'][(version - 2) % 5];
+    var q1 = randomQ1(version, previous, q1Type);
+    var q2 = randomQ2(version, previous, q2Type);
     return {
-      q1: randomQ1(version, previous), q2: randomQ2(version, previous),
-      q3: randomQ3(version, previous), q4: randomQ4(version, previous),
-      q5: randomQ5(version, previous), q6: randomQ6(version, previous),
-      q7: randomQ7(version, previous)
+      q1: q1, q2: q2,
+      q3: randomQ3(version, previous, q3Type), q4: randomQ4(version, previous, q4Type),
+      q5: randomQ5(version, previous, q5Type), q6: randomQ6(version, previous, q6Type),
+      q7: randomQ7(version, previous, q7Type, q7BiType, q7BiiType),
+      variationTypes: { q1: q1Type, q1b: q1.property, q2: q2Type, q3: q3Type,
+        q4: q4Type, q5: q5Type, q6: q6Type, q7a: q7Type,
+        q7bi: q7BiType, q7bii: q7BiiType }
     };
   }
   function parametersFor(version) {
@@ -319,27 +749,60 @@
     return clone(CACHE[version]);
   }
   function q2Question(params) {
+    if (params.q2.type) return '用長除法，求 $' + polynomial(q2DividendCoefficients(params)) + '$ 除以 $' +
+      q2DivisorText(params) + '$ 的商式及餘式。';
     var c = params.q2.divisorConstant;
     var divisor = c > 0 ? 'x-' + c : 'x+' + Math.abs(c);
     return '用長除法，求 $' + polynomial(q2DividendCoefficients(params)) + '$ 除以 $' + divisor + '$ 的商式及餘式。';
   }
   function q3Question(params) {
+    if (params.q3.type) return '求多項式 $' + polynomial(params.q3.coefficients) + '$ 除以 $' +
+      q3DivisorText(params) + '$ 的餘式。';
     var c = params.q3.c, divisor = linearDivisor(-c);
     return '求 $' + polynomial(params.q3.coefficients) + '$ 除以 $' + divisor + '$ 的餘式。';
   }
   function q4Question(params) {
+    if (params.q4.type) {
+      var q = params.q4, terms = q4ExpressionTerms(params);
+      var expression = terms.map(function (item) {
+        if (item.coefficient === 'k') return item.power === 0 ? '+k' : '+kx' + (item.power === 1 ? '' : '^{' + item.power + '}');
+        return term(item.coefficient, item.power);
+      }).join('').replace(/^\+/, '');
+      if (q.type === 'equal-remainders') {
+        var gText = polynomial(q.g);
+        return '多項式 $f(x)=' + expression + '$ 及 $g(x)=' + gText + '$ 除以 $' +
+          q4DivisorText(params) + '$ 的餘式相同，求 $k$。';
+      }
+      return '已知 $' + expression + '$ 除以 $' + q4DivisorText(params) + '$ 的餘式為 $' +
+        q4RemainderText(params) + '$，求 $k$。';
+    }
     var q = params.q4, divisor = linearDivisor(q.c);
     var expression = term(q.a, 3).replace(/^\+/, '') + '+kx^{2}' + term(q.b, 1) + term(q.d, 0);
     return '已知 $' + expression + '$ 除以 $' + divisor +
       '$ 的餘式為 $' + q.remainder + '$，求 $k$ 的值。';
   }
   function q5Question(params) {
+    if (params.q5.type) return '已知 $' + q5KnownFactorText(params) + '$ 是 $f(x)=' +
+      q5ExpressionWithK(params) + '$ 的因式，其中 $k$ 為常數。求 $k$ 的值。';
     var coefficients = q5Coefficients(params);
     return '已知 $x-' + params.q5.p + '$ 是 $f(x)=x^{3}+kx^{2}' +
       term(coefficients[2], 1) + term(coefficients[3], 0) +
       '$ 的因式，其中 $k$ 為常數。求 $k$ 的值。';
   }
   function q6Question(params) {
+    if (params.q6.type) {
+      var q = params.q6, poly = q6SymbolicPolynomialText(params), conditions = q6Conditions(params);
+      if (q.type === 'two-factors') return '設 $g(x)=' + poly + '$，若 $' + linearDivisor(conditions[0].root) +
+        '$ 及 $' + linearDivisor(conditions[1].root) + '$ 均為 $g(x)$ 的因式，求 $a$ 及 $b$。';
+      if (q.type === 'two-remainders') return '設 $g(x)=' + poly + '$。$g(x)$ 除以 $' +
+        linearDivisor(conditions[0].root) + '$ 及 $' + linearDivisor(conditions[1].root) +
+        '$ 的餘式分別為 $' + conditions[0].value + '$ 及 $' + conditions[1].value + '$，求 $a$ 及 $b$。';
+      if (q.type === 'quadratic-factor') return '設 $g(x)=' + poly + '$，且二次式 $' +
+        polynomial(conditions[0].coefficients) + '$ 是 $g(x)$ 的因式，求 $a$ 及 $b$。';
+      return '設 $g(x)=' + poly + '$。若 $' + linearDivisor(conditions[0].root) +
+        '$ 是因式，且 $g(x)$ 除以 $' + linearDivisor(conditions[1].root) +
+        '$ 的餘式為 $' + conditions[1].value + '$，求 $a$ 及 $b$。';
+    }
     var q = params.q6, leading = q.leading === 1 ? '' : String(q.leading);
     var polynomialText = leading + 'x^{3}+ax^{2}+bx+6';
     var remainderDivisor = linearDivisor(-q.divisorShift);
@@ -348,8 +811,40 @@
       '$ 是 $g(x)$ 的因式，且 $g(x)$ 除以 $' + remainderDivisor + '$ 的餘式為 $' +
       q6Remainder(params) + '$，求 $a$ 及 $b$ 的值。';
   }
+  function q7BiTarget(params) {
+    var q = params.q7, delta = integerSqrt(q7Discriminant(params));
+    if (q.typeBi === 'alpha-difference') return fraction(delta, q.m);
+    if (q.typeBi === 'difference-of-squares') return q7DifferenceSquared(params);
+    return q7SumSquares(params);
+  }
+  function q7BiiPolynomial(params) {
+    var q = params.q7, sign = q7BiiSign(params) === '-' ? '−' : '+';
+    if (q.typeA) return q.m + 'x^2-' + q.n + 'x+k' + sign + 'a';
+    return q.m + 'x^2-' + q.n + 'x' + term(q.k, 0) + sign + 'a';
+  }
+  function q7BiiConditionText(params) {
+    var type = q7BiiType(params);
+    if (type === 'no-intersection-minimum') return '圖像與 $x$ 軸不相交，求最小正整數 $a$。';
+    if (type === 'no-intersection-maximum') return '圖像與 $x$ 軸不相交，求最大整數 $a$。';
+    if (type === 'intersects-maximum') return '圖像與 $x$ 軸相交，求最大正整數 $a$。';
+    if (type === 'tangent-negative') return '圖像與 $x$ 軸相切，求整數 $a$。';
+    if (type === 'tangent-positive') return '圖像與 $x$ 軸相切，求整數 $a$。';
+    return '圖像與 $x$ 軸相交，求 $a$。';
+  }
   function q7Question(params) {
     var q = params.q7;
+    if (q.typeA) {
+      var partA = q.typeA === 'sum-squares' ? '\\alpha^2+\\beta^2' : '(\\alpha-\\beta)^2';
+      var partBi = q.typeBi === 'alpha-difference' ? '$\\alpha-\\beta=' + q7BiTarget(params) + '$' :
+        q.typeBi === 'difference-of-squares' ? '$\\alpha-\\beta>0$ 及 $\\alpha^2-\\beta^2=' + q7BiTarget(params) + '$' :
+          '$\\alpha^2+\\beta^2=' + q7BiTarget(params) + '$';
+      return {
+        a: '設 $\\alpha$ 及 $\\beta$ 為 $' + q.m + 'x^2-' + q.n + 'x+k=0$ 的根，以 $k$ 表示 $' + partA + '$。',
+        b: '假設 ' + partBi + '，',
+        bi: '求 $k$ 的值。',
+        bii: q7BiiQuestionText(params)
+      };
+    }
     return {
       a: '已知 $\\alpha$ 及 $\\beta$ 為 $' + q.m + 'x^{2}-' + q.n + 'x+k=0$ 的根，其中 $k$ 為實常數。以 $k$ 表 $({\\alpha}-\\beta)^2$。',
       b: '假設 $\\alpha-\\beta>0$ 及 $\\alpha^2-\\beta^2=' + q7DifferenceSquared(params) + '$。',
@@ -357,7 +852,55 @@
       bii: '求最小正整數 $a$，使得 $y=' + q.m + 'x^2-' + q.n + 'x+k-a$ 的圖像與 $x$ 軸相交。'
     };
   }
-  function questionText(params) {
+  function q7BiiQuestionText(params) {
+    var type = q7BiiType(params), quantity = type === 'no-intersection-minimum' ? '最小正整數' :
+      type === 'no-intersection-maximum' ? '最大整數' : type === 'intersects-maximum' ? '最大正整數' : '整數';
+    var condition = type.indexOf('no-intersection') === 0 ? '與 $x$ 軸不相交' :
+      type.indexOf('tangent-') === 0 ? '與 $x$ 軸相切' : '與 $x$ 軸相交';
+    return '求' + quantity + ' $a$，使得 $y=' + q7BiiPolynomial(params) + '$ 的圖像' + condition + '。';
+  }
+  function q7VariantSteps(params) {
+    var q = params.q7, sum = fraction(q.n, q.m);
+    var aExpression = q.typeA === 'sum-squares' ? '\\alpha^2+\\beta^2' : '(\\alpha-\\beta)^2';
+    var aIdentity = q.typeA === 'sum-squares' ?
+      '(\\alpha+\\beta)^2-2\\alpha\\beta' : '(\\alpha+\\beta)^2-4\\alpha\\beta';
+    var steps = [
+      { question: '7', text: '7(a)　根與係數關係：$\\alpha+\\beta=' + sum + '$，$\\alpha\\beta=\\frac{k}{' + q.m + '}$。', mark: '(1M)' },
+      { question: '7', text: '　　　$' + aExpression + '=' + aIdentity + '$。', mark: '(1M)' },
+      { question: '7', text: '　　　代入得 $' + aExpression + '=' + q7Formula(params) + '$。', mark: '(1A)' }
+    ];
+    var bi = q.typeBi, target = q7BiTarget(params), biWorking;
+    if (bi === 'alpha-difference') {
+      biWorking = '$\\alpha-\\beta=' + target + '$，平方後代入 $(\\alpha-\\beta)^2=' +
+        q7Formula({ q7: Object.assign({}, q, { typeA: 'difference-squared' }) }) + '$，';
+    } else if (bi === 'difference-of-squares') {
+      biWorking = '$\\alpha+\\beta=' + sum + '$，故 $\\alpha-\\beta=' + fraction(integerSqrt(q7Discriminant(params)), q.m) +
+        '$，再代入 $(\\alpha-\\beta)^2=' + q7Formula({ q7: Object.assign({}, q, { typeA: 'difference-squared' }) }) + '$，';
+    } else {
+      biWorking = '$\\alpha^2+\\beta^2=' + target + '=' + q7Formula({ q7: Object.assign({}, q, { typeA: 'sum-squares' }) }) + '$，';
+    }
+    steps.push({ question: '7', text: '7(b)(i)　' + biWorking + '解得 $k=' + q.k + '$。', mark: '(1M)' });
+    steps.push({ question: '7', text: '　　　因此 $k=' + q.k + '$。', mark: '(1A)' });
+    var d0 = q7Discriminant(params), denominator = 4 * q.m, quotient = d0 / denominator;
+    var relation, typeBii = q7BiiType(params), kValue = q.k;
+    if (typeBii === 'intersects-minimum') relation = '$\\Delta=' + d0 + '+' + denominator + 'a\\geq0$，最小正整數 $a=1$';
+    else if (typeBii === 'no-intersection-minimum') relation = '$\\Delta=' + q.n + '^2-4(' + q.m + ')(' + kValue + '+a)=' +
+      d0 + '-' + denominator + 'a<0$，故 $a>' + fraction(d0, denominator) + '$';
+    else if (typeBii === 'no-intersection-maximum') relation = '$\\Delta=' + q.n + '^2-4(' + q.m + ')(' + kValue + '-a)=' +
+      d0 + '+' + denominator + 'a<0$，故 $a<-' + fraction(d0, denominator) + '$';
+    else if (typeBii === 'intersects-maximum') relation = '$\\Delta=' + q.n + '^2-4(' + q.m + ')(' + kValue + '+a)=' +
+      d0 + '-' + denominator + 'a\\geq0$，故 $a\\leq' + fraction(d0, denominator) + '$';
+    else if (typeBii === 'tangent-negative') relation = '$\\Delta=' + q.n + '^2-4(' + q.m + ')(' + kValue + '-a)=' +
+      d0 + '+' + denominator + 'a=0$';
+    else relation = '$\\Delta=' + q.n + '^2-4(' + q.m + ')(' + kValue + '+a)=' + d0 + '-' + denominator + 'a=0$';
+    steps.push({ question: '7', text: '7(b)(ii)　由 (b)(i)，$k=' + kValue + '$。代入判別式：' + relation + '。', mark: '(1M)' });
+    var answerLabel = typeBii === 'no-intersection-minimum' ? '最小正整數' :
+      typeBii === 'no-intersection-maximum' ? '最大整數' :
+        typeBii === 'intersects-maximum' ? '最大正整數' : '整數';
+    steps.push({ question: '7', text: '　　　因此，' + answerLabel + ' $a=' + q7BiiAnswer(params) + '$。', mark: '(1A)' });
+    return steps;
+  }
+  function questionTextBase(params) {
     var q1 = params.q1;
     return {
       q1a: '設多項式 $P(x)=' + q1Input(params) + '$。把 $P(x)$ 按 $x$ 的降冪排列。',
@@ -367,20 +910,25 @@
       q7b: q7Question(params).b, q7bi: q7Question(params).bi, q7bii: q7Question(params).bii
     };
   }
+  function questionText(params) {
+    var result = questionTextBase(params);
+    if (params.q1.property) result.q1b = q1PropertyQuestionText(params);
+    return result;
+  }
   function answers(params) {
     return {
-      q1a: q1Sorted(params), q1b: '3|' + q1X2(params),
+      q1a: q1Sorted(params), q1b: params.q1.property ? q1PropertySignature(params) : '3|' + q1X2(params),
       q2a: q2Quotient(params), q2b: String(params.q2.remainder),
-      q3: String(q3Remainder(params)), q4: String(q4K(params)),
+      q3: q3RemainderText(params), q4: String(q4K(params)),
       q5a: String(q5K(params)), q5b: q5FactorText(params),
       q6: params.q6.a + '|' + params.q6.b, q7a: q7Formula(params),
-      q7bi: String(params.q7.k), q7bii: '1'
+      q7bi: String(params.q7.k), q7bii: String(q7BiiAnswer(params))
     };
   }
   function answerSteps(params) {
     var q1 = params.q1, q2 = params.q2, q3 = params.q3, q4 = params.q4;
     var divisor = linearDivisor(q2.divisorConstant);
-    var quotient = q2Quotient(params), rem3 = q3Remainder(params), q5 = params.q5;
+    var quotient = q2Quotient(params), rem3 = q3RemainderText(params), q5 = params.q5;
     var q2FirstRemainder = polynomial([0, q2.quotient.b,
       q2.quotient.c - q2.quotient.b * q2.divisorConstant,
       q2.remainder - q2.quotient.c * q2.divisorConstant]);
@@ -398,9 +946,9 @@
     ]) + '=' + signedInteger(q6Remainder(params) - q6.leading * Math.pow(q6RemainderRoot, 3) - q6.constant);
     var q7Delta = fraction(delta, q7.m), q7Sum = fraction(q7.n, q7.m);
     var q7DeltaValue = q7DifferenceSquared(params);
-    var steps = [
-      { question: '1', text: '1(a)　按 $x$ 的降冪排列：$P(x)=' + q1Sorted(params) + '$。', mark: '(1A)' },
-      { question: '1', text: '1(b)　$P(x)$ 的次數是 $3$；$x^2$ 的係數是 $' + q1X2(params) + '$。', mark: '(1A)' },
+    var q5Proof = q5.type ? q5SubstitutionProof(params) : null;
+    var q6Proof = q6.type ? q6VariantSteps(params) : null;
+    var q2Steps = q2.type ? q2LongDivisionSteps(params) : [
       { question: '2', text: '2　首項相除：$' + coefficientText(q2.quotient.a, 'x^{3}') + '\\div x=' + coefficientText(q2.quotient.a, 'x^{2}') + '$。', mark: '(1M)' },
       { question: '2', text: '　　　相乘並相減：$' + polynomial(q2DividendCoefficients(params)) + '-(' +
         divisor + ')(' + coefficientText(q2.quotient.a, 'x^{2}') + ')=' + q2FirstRemainder + '$。', mark: '' },
@@ -411,26 +959,34 @@
         q2.quotient.c + '$；$' + q2SecondRemainder + '-(' + divisor + ')(' +
         q2.quotient.c + ')=' + q2.remainder + '$。', mark: '' },
       { question: '2', text: '　　　商式為 $' + quotient + '$。', mark: '(1A)' },
-      { question: '2', text: '　　　餘式為 $' + q2.remainder + '$。', mark: '(1A)' },
-      { question: '3', text: '3　餘式定理：$' + substitutionEquation('P', polynomialSubstitutionTerms(q3.coefficients), -q3.c) + '=' + rem3 + '$。', mark: '(1M)(1A)' },
-      { question: '4', text: '4　餘式定理：$' + substitutionExpression([
+      { question: '2', text: '　　　餘式為 $' + q2.remainder + '$。', mark: '(1A)' }
+    ];
+    var steps = [
+      { question: '1', text: '1(a)　按 $x$ 的降冪排列：$P(x)=' + q1Sorted(params) + '$。', mark: '(1A)' },
+      { question: '1', text: q1.property ? '1(b)　$P(x)$ 的' + q1PropertyLabel(params) + '是 $' + q1PropertyValue(params) + '$。' :
+        '1(b)　$P(x)$ 的次數是 $3$；$x^2$ 的係數是 $' + q1X2(params) + '$。', mark: '(1A)' },
+      { question: '3', text: '3　餘式定理：$' + (q3.type ? q3SubstitutionEquation(params) :
+        substitutionEquation('P', polynomialSubstitutionTerms(q3.coefficients), -q3.c)) + '=' + rem3 + '$。', mark: '(1M)(1A)' },
+      { question: '4', text: '4　' + (q4.type ? q4GeneratedEquation(params) : '餘式定理：$' + substitutionExpression([
         { coefficient: q4.a, power: 3 }, { coefficient: 'k', power: 2 },
         { coefficient: q4.b, power: 1 }, { coefficient: q4.d, power: 0 }
-      ], q4.c) + '=' + q4.remainder + '$。', mark: '(1M)' },
-      { question: '4', text: '　　　解得 $k=' + q4.k + '$。', mark: '(1M)(1A)' },
-      { question: '5', text: '5(a)　由因式定理，$f(' + q5.p + ')=0$，即 $' + substitutionExpression([
+      ], q4.c) + '=' + q4.remainder + '$。'), mark: '(1M)' },
+      { question: '4', text: '　　　解得 $k=' + q4.k + '$。',
+        mark: q4.type ? '(1A)' : '(1M)(1A)' },
+      { question: '5', text: '5(a)　由因式定理，' + (q5.type ? '$f(' + q5Proof.rootText + ')=0$，即 $' +
+        q5Proof.equation + '$。' : '$f(' + q5.p + ')=0$，即 $' + substitutionExpression([
         { coefficient: 1, power: 3 }, { coefficient: 'k', power: 2 },
         { coefficient: q5Coefficients(params)[2], power: 1 }, { coefficient: q5Coefficients(params)[3], power: 0 }
-      ], q5.p) + '=0$。', mark: '(1M)' },
+      ], q5.p) + '=0$。'), mark: '(1M)' },
       { question: '5', text: '　　　解得 $k=' + q5K(params) + '$。', mark: '(1A)' },
       { question: '5', text: '5(b)　提出已知因式並分解二次因式：$f(x)=' + q5FactorText(params) + '$。', mark: '(1M)(1A)' },
-      { question: '6', text: '6　因式定理給出 $' + substitutionEquation('g', [
+      { question: '6', text: q6.type ? q6Proof[0].text : '6　因式定理給出 $' + substitutionEquation('g', [
         { coefficient: q6.leading, power: 3 }, { coefficient: 'a', power: 2 },
         { coefficient: 'b', power: 1 }, { coefficient: q6.constant, power: 0 }
-      ], q6.root) + '=0$。', mark: '(1M)' },
-      { question: '6', text: '　　　餘式定理給出 $' + q6RemainderEquation + '=' + q6Remainder(params) + '$，即 $' +
-        q6SimplifiedRemainderEquation + '$。', mark: '(1M)' },
-      { question: '6', text: '　　　解這兩條線性方程，得 $a=' + q6.a + '$ 及 $b=' + q6.b + '$。', mark: '(1A)(1A)' },
+      ], q6.root) + '=0$。', mark: q6.type ? q6Proof[0].mark : '(1M)' },
+      { question: '6', text: q6.type ? q6Proof[1].text : '　　　餘式定理給出 $' + q6RemainderEquation + '=' + q6Remainder(params) + '$，即 $' +
+        q6SimplifiedRemainderEquation + '$。', mark: q6.type ? q6Proof[1].mark : '(1M)' },
+      { question: '6', text: q6.type ? q6Proof[2].text : '　　　解這兩條線性方程，得 $a=' + q6.a + '$ 及 $b=' + q6.b + '$。', mark: q6.type ? q6Proof[2].mark : '(1A)(1A)' },
       { question: '7', text: '7(a)　根與係數關係：$\\alpha+\\beta=' + q7Sum + '$，$\\alpha\\beta=\\frac{k}{' + q7.m + '}$。', mark: '(1M)' },
       { question: '7', text: '　　　$(' + '\\alpha-\\beta)^2=(\\alpha+\\beta)^2-4\\alpha\\beta$', mark: '(1M)' },
       { question: '7', text: '　　　$=\\left(\\frac{' + q7.n + '}{' + q7.m + '}\\right)^2-\\frac{4k}{' + q7.m + '}=' + q7Formula(params) + '$。', mark: '(1A)' },
@@ -440,6 +996,9 @@
         fraction(q7Discriminant(params), 4 * q7.m) + '$。', mark: '(1M)' },
       { question: '7', text: '　　　最小正整數 $a=1$。', mark: '(1A)' }
     ];
+    if (q4.type) steps.splice(4, 0, { question: '4', text: '　　　' + q4SimplifiedEquation(params), mark: '(1M)' });
+    steps.splice(2, 0, ...q2Steps);
+    if (q7.typeA) steps = steps.filter(function (step) { return step.question !== '7'; }).concat(q7VariantSteps(params));
     return steps;
   }
   function paperPages(params, questions) {
@@ -489,42 +1048,110 @@
       return totals;
     }, { M: 0, A: 0 });
   }
+  function normalizeGeneratedMath(value) {
+    if (typeof value === 'string') return value.replace(/\$([^$]*)\$/g, function (match, math) {
+      return '$' + math.replace(/−/g, '-') + '$';
+    });
+    if (Array.isArray(value)) return value.map(normalizeGeneratedMath);
+    if (value && typeof value === 'object') {
+      var normalized = {};
+      Object.keys(value).forEach(function (key) { normalized[key] = normalizeGeneratedMath(value[key]); });
+      return normalized;
+    }
+    return value;
+  }
   function validateParams(params, version) {
     var errors = [];
     var q1 = params.q1, q2 = params.q2, q3 = params.q3, q4 = params.q4;
-    if (q1.coefficients.length !== 4 || q1.coefficients.some(function (coefficient) {
-      return !Number.isInteger(coefficient) || coefficient === 0 || coefficient < -9 || coefficient > 9;
-    }) || q1.order.slice().sort().join(',') !== '0,1,2,3') errors.push('q1-coefficients-order');
-    var quotient = q2.quotient, dividend = q2DividendCoefficients(params);
-    if (Math.abs(q2.divisorConstant) < 1 || Math.abs(q2.divisorConstant) > 3 ||
-        !Number.isInteger(quotient.a) || quotient.a === 0 || Math.abs(quotient.a) > 5 ||
-        Math.abs(quotient.b) > 5 || Math.abs(quotient.c) > 5 || q2.remainder === 0 || Math.abs(q2.remainder) > 9 ||
-        dividend[0] !== quotient.a ||
-        (dividend[0] * Math.pow(q2.divisorConstant, 3) + dividend[1] * Math.pow(q2.divisorConstant, 2) +
-          dividend[2] * q2.divisorConstant + dividend[3]) !== q2.remainder) errors.push('q2-long-division');
-    if (Math.abs(q3Remainder(params)) > 60 || !Number.isInteger(q3Remainder(params))) errors.push('q3-remainder');
-    var q4Unique = q4.c * q4.c !== 0 && q4.a * Math.pow(q4.c, 3) + q4.k * q4.c * q4.c +
-      q4.b * q4.c + q4.d === q4.remainder;
+    var q1TermCount = q1.coefficients.filter(function (coefficient) { return coefficient !== 0; }).length;
+    var q1ValidGenerated = q1.property && [3, 4].indexOf(q1Degree(params)) >= 0 &&
+      q1TermCount >= 4 && q1TermCount <= 5 &&
+      ['degree', 'leading', 'x2', 'x', 'constant'].indexOf(q1.property) >= 0;
+    if ((q1.property ? !q1ValidGenerated : q1.coefficients.length !== 4 || q1TermCount !== 4) ||
+        q1.coefficients.some(function (coefficient, index) {
+          return !Number.isInteger(coefficient) || coefficient < -9 || coefficient > 9 ||
+            (index === 0 && coefficient === 0);
+        }) || q1.order.slice().sort().join(',') !== q1.coefficients.map(function (_, index) { return index; }).join(',')) {
+      errors.push('q1-coefficients-order');
+    }
+    var quotient = q2.quotient, dividend = q2DividendCoefficients(params), divisorCoefficients = q2DivisorCoefficients(params);
+    if (!q2.type) {
+      if (Math.abs(q2.divisorConstant) < 1 || Math.abs(q2.divisorConstant) > 3 ||
+          !Number.isInteger(quotient.a) || quotient.a === 0 || Math.abs(quotient.a) > 5 ||
+          Math.abs(quotient.b) > 5 || Math.abs(quotient.c) > 5 || q2.remainder === 0 || Math.abs(q2.remainder) > 9 ||
+          dividend[0] !== quotient.a ||
+          (dividend[0] * Math.pow(q2.divisorConstant, 3) + dividend[1] * Math.pow(q2.divisorConstant, 2) +
+            dividend[2] * q2.divisorConstant + dividend[3]) !== q2.remainder) errors.push('q2-long-division');
+    } else if (['linear-x', 'linear-2x', 'quadratic'].indexOf(q2.type) < 0 ||
+        q2.remainder === 0 || Math.abs(q2.remainder) > 9 ||
+        q2QuotientCoefficients(params).some(function (value) { return !Number.isInteger(value) || Math.abs(value) > 5; }) ||
+        q2QuotientCoefficients(params)[0] === 0 ||
+        divisorCoefficients.some(function (value) { return !Number.isInteger(value); }) ||
+        q2DividendCoefficients(params).length !== 4) errors.push('q2-variant-long-division');
+    var q3Denominator = params.q3.type && params.q3.type.indexOf('linear-2x-') === 0 ?
+      Math.pow(2, params.q3.coefficients.length - 1) : 1;
+    if (Math.abs(q3Remainder(params)) > 60 ||
+        (params.q3.type ? (!Number.isInteger(q3Remainder(params) * q3Denominator) || params.q3.coefficients.length !==
+          (version % 2 === 0 ? 4 : 5)) : !Number.isInteger(q3Remainder(params)))) errors.push('q3-remainder');
+    var q4Unique = q4.type ? Math.abs(q4Evaluate(params, q4.root, true) - q4.remainder) < 1e-9 :
+      q4.c * q4.c !== 0 && q4.a * Math.pow(q4.c, 3) + q4.k * q4.c * q4.c +
+        q4.b * q4.c + q4.d === q4.remainder;
+    if (q4.type === 'equal-remainders') {
+      var gValue = q4.g[0] * Math.pow(q4.root, 3) + q4.g[1] * q4.root * q4.root + q4.g[2] * q4.root + q4.g[3];
+      q4Unique = q4Unique && Math.abs(gValue - q4.remainder) < 1e-9 && Number.isInteger(q4.k);
+    }
     if (!q4Unique || !Number.isInteger(q4.k) || q4.k === 0 || Math.abs(q4.k) > 6) errors.push('q4-unique-k');
     if (params.q5.p < 1 || params.q5.p > 5 || params.q5.q < 1 || params.q5.q > 5 ||
-        params.q5.r < 1 || params.q5.r > 5 || params.q5.q === params.q5.r) errors.push('q5-factors');
-    var q6 = params.q6, det = -q6.root * q6.divisorShift * (q6.root + q6.divisorShift);
-    if ([1, 2].indexOf(q6.leading) < 0 || Math.abs(q6.a) > 6 || Math.abs(q6.b) > 6 ||
-        q6.constant !== 6 || det === 0 || q6.leading * Math.pow(q6.root, 3) + q6.a * q6.root * q6.root +
-        q6.b * q6.root + q6.constant !== 0 || q6Remainder(params) !==
-        q6.leading * Math.pow(-q6.divisorShift, 3) + q6.a * q6.divisorShift * q6.divisorShift -
-          q6.b * q6.divisorShift + q6.constant) errors.push('q6-unique-solution');
+        params.q5.r < 1 || params.q5.r > 5 || params.q5.q === params.q5.r ||
+        (params.q5.type && q5Coefficients(params).length !== 4)) errors.push('q5-factors');
+    var q6 = params.q6;
+    if (!q6.type) {
+      var det = -q6.root * q6.divisorShift * (q6.root + q6.divisorShift);
+      if ([1, 2].indexOf(q6.leading) < 0 || Math.abs(q6.a) > 6 || Math.abs(q6.b) > 6 ||
+          q6.constant !== 6 || det === 0 || q6.leading * Math.pow(q6.root, 3) + q6.a * q6.root * q6.root +
+          q6.b * q6.root + q6.constant !== 0 || q6Remainder(params) !==
+          q6.leading * Math.pow(-q6.divisorShift, 3) + q6.a * q6.divisorShift * q6.divisorShift -
+            q6.b * q6.divisorShift + q6.constant) errors.push('q6-unique-solution');
+    } else if ([1, 2].indexOf(q6.leading) < 0 || Math.abs(q6.a) > 6 || Math.abs(q6.b) > 6 ||
+        !Number.isInteger(q6.a) || !Number.isInteger(q6.b)) {
+      errors.push('q6-coefficient-range');
+    } else if (q6.type === 'quadratic-factor') {
+      var quadratic = q6.conditions[0].coefficients, quotient = [q6.leading, q6.constant / quadratic[2]];
+      var divided = multiplyPolynomials(quadratic, quotient);
+      if (!Number.isInteger(quotient[1]) || divided.join(',') !== q6Coefficients(params).join(',')) errors.push('q6-quadratic-factor');
+    } else {
+      if (q6UniqueDeterminant(params) === 0 || q6Conditions(params).length !== 2) errors.push('q6-nonunique-system');
+      q6Conditions(params).forEach(function (condition) {
+        var value = q6.leading * Math.pow(condition.root, 3) + q6.a * condition.root * condition.root +
+          q6.b * condition.root + q6.constant;
+        if (Math.abs(value - (condition.kind === 'factor' ? 0 : condition.value)) > 1e-9) errors.push('q6-condition');
+      });
+    }
     var q7 = params.q7, disc = q7Discriminant(params), root = integerSqrt(disc);
     if (q7.m < 2 || q7.m > 4 || q7.n < 5 || q7.n > 12 || root <= 0 || disc < 0 ||
         !Number.isFinite((q7.n + root) / (2 * q7.m)) ||
         !Number.isFinite((q7.n - root) / (2 * q7.m))) errors.push('q7-rational-roots');
+    if (q7.typeA) {
+      var biiAnswer = q7BiiAnswer(params), biiDiscriminant = disc + (q7BiiSign(params) === '-' ? 4 : -4) * q7.m * biiAnswer;
+      if (['difference-squared', 'sum-squares'].indexOf(q7.typeA) < 0 ||
+          ['alpha-difference', 'difference-of-squares', 'sum-squares'].indexOf(q7.typeBi) < 0 ||
+          !Number.isInteger(biiAnswer) ||
+          (['no-intersection-maximum', 'tangent-negative'].indexOf(q7BiiType(params)) < 0 && biiAnswer < 1) ||
+          (q7BiiType(params) === 'no-intersection-minimum' && biiDiscriminant >= 0) ||
+          (q7BiiType(params) === 'no-intersection-maximum' &&
+            (biiDiscriminant >= 0 || biiDiscriminant + 4 * q7.m < 0)) ||
+          (q7BiiType(params) === 'intersects-maximum' && (biiDiscriminant < 0 ||
+            biiDiscriminant - 4 * q7.m >= 0)) ||
+          (['tangent', 'tangent-positive', 'tangent-negative'].indexOf(q7BiiType(params)) >= 0 &&
+            biiDiscriminant !== 0)) errors.push('q7-variant-conditions');
+    }
     if (version > 1) {
       var previous = parametersFor(version - 1), currentAnswers = answers(params), previousAnswers = answers(previous);
-      ['q1a', 'q1b', 'q2a', 'q2b', 'q3', 'q4', 'q5a', 'q5b', 'q6', 'q7a', 'q7bi'].forEach(function (key) {
+      ['q1a', 'q1b', 'q2a', 'q2b', 'q3', 'q4', 'q5a', 'q5b', 'q6', 'q7a', 'q7bi', 'q7bii'].forEach(function (key) {
         if (currentAnswers[key] === previousAnswers[key]) errors.push(key + '-adjacent-repeat');
       });
       var orig = answers(ORIGINAL), fixed = answers(FIXED_V1);
-      ['q1a', 'q1b', 'q2a', 'q2b', 'q3', 'q4', 'q5a', 'q5b', 'q6', 'q7a', 'q7bi'].forEach(function (key) {
+      ['q1a', 'q1b', 'q2a', 'q2b', 'q3', 'q4', 'q5a', 'q5b', 'q6', 'q7a', 'q7bi', 'q7bii'].forEach(function (key) {
         if (currentAnswers[key] === orig[key] || currentAnswers[key] === fixed[key]) errors.push(key + '-baseline-repeat');
       });
     }
@@ -539,13 +1166,14 @@
     if (!validation.valid) throw new Error(version + ' failed verification: ' + validation.reasons.join(', '));
     var questions = questionText(params), resultAnswers = answers(params), steps = answerSteps(params);
     var pages = paperPages(params, questions);
-    return {
+    var result = {
       id: ID, version: version, name: '4CD3 班測5 補測（多項式）', academicYear: '2026-2027',
       gradeLabel: '中四', subject: '數學', defaultClass: '4CD3', durationMinutes: 25,
       totalMarks: 25, marks: Object.assign({}, MARKS), marking: MARKING, params: params,
       questions: questions, answers: resultAnswers, answerSteps: steps,
       paperPages: pages, answerPages: answerPages(steps), pageCount: pages.length
     };
+    return number === 1 ? result : normalizeGeneratedMath(result);
   }
   function verify(versionInput) {
     try {
@@ -554,7 +1182,10 @@
       var errors = validation.reasons.slice();
       if (result.totalMarks !== 25 || totals.M !== 12 || totals.A !== 13) errors.push('mark-total');
       if (result.paperPages.length !== 4 || result.answerPages.length !== 2) errors.push('page-count');
-      if (result.answers.q7bii !== '1') errors.push('q7-minimum-positive-integer');
+      if ((!result.params.q7.typeBii && result.answers.q7bii !== '1') ||
+          (result.params.q7.typeBii && result.answers.q7bii !== String(q7BiiAnswer(result.params)))) {
+        errors.push('q7-bii-answer');
+      }
       return { valid: errors.length === 0, version: result.version, answers: result.answers,
         marks: result.marks, markingTotals: totals, reasons: errors, algebra: validation.algebra };
     } catch (error) {

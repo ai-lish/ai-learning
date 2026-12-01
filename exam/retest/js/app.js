@@ -81,12 +81,15 @@
       'field.date': '日期',
       'field.version': '版本',
       'field.layout': '版式',
+      'field.series': '卷別',
       'field.school': '學校名稱',
       'version.help.none': '請先選擇補測；可輸入 V1、V2… 或 V12。',
       'version.help.selected': '可輸入 V1、V2… 或 V12。V1–V{fixedThrough} 沿用已派發題目，V{generated} 起按補測代號及版本固定生成。',
       'school.help': '可搜尋中英文名稱或部分字眼；沒有建議時仍可自行輸入，最多 120 字。',
       'layout.general': '一般版式',
       'layout.exam': '公開試版式（試題答題簿）',
+      'series.retest': '補測',
+      'series.formal': '正式測驗',
       'version.recommendation': '建議下一個未用版本：{version}',
       'status.chooseAssessment': '請先選擇補測。',
       'status.versionMissing': '請輸入版本。',
@@ -105,7 +108,8 @@
       'placeholder.mathjaxLoading': '正在載入數學排版…',
       'placeholder.mathjaxError': '數學排版未能載入；請重新載入頁面後再列印。',
       'action.group': '列印選項',
-      'action.paper': '列印補測卷',
+      'action.paperRetest': '列印補測卷',
+      'action.paperFormal': '列印正式測驗卷',
       'action.answers': '列印答案',
       'action.practice': '匯出練習',
       'action.newVersion': '再出一份',
@@ -205,12 +209,15 @@
       'field.date': 'Date',
       'field.version': 'Version',
       'field.layout': 'Layout',
+      'field.series': 'Series',
       'field.school': 'School name',
       'version.help.none': 'Choose a retest first. Enter a version such as V1, V2 or V12.',
       'version.help.selected': 'Enter V1, V2 or V12. V1–V{fixedThrough} use the issued questions; V{generated} and later are generated deterministically from the retest ID and version.',
       'school.help': 'Search Chinese or English names, including partial text. If there is no suggestion, enter any school name (up to 120 characters).',
       'layout.general': 'General layout',
       'layout.exam': 'Public-exam layout (Question-Answer Book)',
+      'series.retest': 'Retest',
+      'series.formal': 'Formal test',
       'version.recommendation': 'Suggested next unused version: {version}',
       'status.chooseAssessment': 'Choose a retest first.',
       'status.versionMissing': 'Enter a version.',
@@ -229,7 +236,8 @@
       'placeholder.mathjaxLoading': 'Loading mathematical typesetting…',
       'placeholder.mathjaxError': 'Mathematical typesetting failed to load. Reload the page before printing.',
       'action.group': 'Print options',
-      'action.paper': 'Print retest paper',
+      'action.paperRetest': 'Print retest paper',
+      'action.paperFormal': 'Print formal test paper',
       'action.answers': 'Print answers',
       'action.practice': 'Export practice copy',
       'action.newVersion': 'Generate another version',
@@ -427,6 +435,48 @@
 
   function assessmentName(assessment) { return assessment ? translate(assessment.labelKey) : ''; }
 
+  function resultForSeries(result, series) {
+    if (!result || series !== 'formal') return result;
+    function removeFormalOnlyInstruction(value) {
+      if (typeof value === 'string') return value.replace(/（重測須取得滿分）/g, '');
+      if (Array.isArray(value)) return value.map(removeFormalOnlyInstruction);
+      if (value && typeof value === 'object') {
+        var copy = {};
+        Object.keys(value).forEach(function (key) {
+          copy[key] = removeFormalOnlyInstruction(value[key]);
+        });
+        return copy;
+      }
+      return value;
+    }
+    var name = String(result.formalName || result.name || '')
+      .replace(/\s*\bRetest\b\s*/gi, ' ')
+      .replace(/\s*(?:補測|重測)\s*/g, '')
+      .replace(/[ \t]{2,}/g, ' ')
+      .replace(/\s+（/g, '（')
+      .replace(/（\s+/g, '（')
+      .trim();
+    var printable = Object.assign({}, result, { name: name });
+    if (typeof result.instruction === 'string') {
+      printable.instruction = removeFormalOnlyInstruction(result.instruction);
+    }
+    if (Array.isArray(result.paperPages)) {
+      printable.paperPages = removeFormalOnlyInstruction(result.paperPages);
+    }
+    if (Array.isArray(result.answerPages)) {
+      printable.answerPages = removeFormalOnlyInstruction(result.answerPages);
+    }
+    return printable;
+  }
+
+  function updatePaperActionLabel() {
+    var button = document.querySelector('[data-print-kind="paper"]');
+    if (!button || !elements.seriesSelect) return;
+    var key = elements.seriesSelect.value === 'formal' ? 'action.paperFormal' : 'action.paperRetest';
+    button.dataset.i18n = key;
+    button.textContent = translate(key);
+  }
+
   function assessmentDescription(assessment) { return assessment ? translate(assessment.descriptionKey) : ''; }
 
   function paperLanguageFor(assessment) {
@@ -461,6 +511,7 @@
     Array.prototype.forEach.call(document.querySelectorAll('[data-i18n]'), function (element) {
       element.textContent = translate(element.dataset.i18n);
     });
+    updatePaperActionLabel();
     Array.prototype.forEach.call(document.querySelectorAll('[data-i18n-aria]'), function (element) {
       element.setAttribute('aria-label', translate(element.dataset.i18nAria));
     });
@@ -502,7 +553,7 @@
     if (elements.recordMode) elements.recordMode.textContent = translate(key);
   }
 
-  function buildPrintFilename(assessment, dateValue, version, category, fallbackDate) {
+  function buildPrintFilename(assessment, dateValue, version, category, fallbackDate, series) {
     if (!assessment || !assessment.filenameClass || !assessment.filenameShort) return '';
     var versionMatch = /^V([1-9][0-9]*)$/.exec(String(version || ''));
     var suffixByCategory = { paper: '', answers: '_評卷參考', practice: '_練習' };
@@ -529,8 +580,9 @@
       dateStamp = todayYear + todayMonth + todayDay;
     }
 
+    var seriesSuffix = series === 'formal' ? '_V' : '_補測V';
     return dateStamp + '_' + assessment.filenameClass + '_' + assessment.filenameShort +
-      '_補測V' + versionMatch[1] + suffixByCategory[category];
+      seriesSuffix + versionMatch[1] + suffixByCategory[category];
   }
 
   function restorePrintDocumentTitle() {
@@ -1253,8 +1305,41 @@
     return header;
   }
 
+  function combineGeneralAnswerSpaces(pages) {
+    var totals = Object.create(null);
+    var lastByQuestion = Object.create(null);
+    var activeQuestion = '';
+    (pages || []).forEach(function (page, pageIndex) {
+      (page.blocks || []).forEach(function (block, blockIndex) {
+        if (block.kind === 'question') activeQuestion = String(block.number == null ? '' : block.number);
+        if (block.kind === 'subquestion' && activeQuestion) {
+          totals[activeQuestion] = (totals[activeQuestion] || 0) + Math.max(0, Number(block.blankCm) || 0);
+          lastByQuestion[activeQuestion] = { pageIndex: pageIndex, blockIndex: blockIndex };
+        }
+      });
+    });
+
+    activeQuestion = '';
+    return (pages || []).map(function (page, pageIndex) {
+      var blocks = [];
+      (page.blocks || []).forEach(function (block, blockIndex) {
+        if (block.kind === 'question') activeQuestion = String(block.number == null ? '' : block.number);
+        if (block.kind === 'subquestion' && activeQuestion) {
+          blocks.push(Object.assign({}, block, { blankCm: 0 }));
+          var last = lastByQuestion[activeQuestion];
+          if (last && last.pageIndex === pageIndex && last.blockIndex === blockIndex && totals[activeQuestion] > 0) {
+            blocks.push({ kind: 'spacer', cm: totals[activeQuestion], combinedAnswerSpace: true,
+              combinedQuestionNumber: activeQuestion });
+          }
+        } else blocks.push(block);
+      });
+      return Object.assign({}, page, { blocks: blocks });
+    });
+  }
+
   function buildPages(pages, assessment, result, isAnswer) {
-    return pages.map(function (page) {
+    var printablePages = isAnswer ? pages : combineGeneralAnswerSpaces(pages);
+    return printablePages.map(function (page) {
       var section = textElement('section', 'print-page ' + (isAnswer ? 'answer-page' : 'exam-page'));
       section.appendChild(renderPageHeader(page, assessment, result, isAnswer));
       (page.blocks || []).forEach(function (block) {
@@ -1496,12 +1581,50 @@
         atomicGroup: 'multiple-choice-A'
       });
     }
-    return withAnswerSheets;
+    var mergedItems = [];
+    for (var mergedIndex = 0; mergedIndex < withAnswerSheets.length;) {
+      var firstItem = withAnswerSheets[mergedIndex];
+      if (!firstItem.questionNumber || firstItem.atomicGroup ||
+          (firstItem.kind !== 'question' && firstItem.kind !== 'subquestion')) {
+        mergedItems.push(firstItem);
+        mergedIndex += 1;
+        continue;
+      }
+      var sameQuestion = [firstItem];
+      var nextItemIndex = mergedIndex + 1;
+      while (nextItemIndex < withAnswerSheets.length) {
+        var nextItem = withAnswerSheets[nextItemIndex];
+        if (!nextItem.questionNumber || nextItem.atomicGroup ||
+            (nextItem.kind !== 'question' && nextItem.kind !== 'subquestion') ||
+            nextItem.questionNumber !== firstItem.questionNumber) break;
+        sameQuestion.push(nextItem);
+        nextItemIndex += 1;
+      }
+      if (sameQuestion.length === 1) mergedItems.push(firstItem);
+      else {
+        var combined = Object.assign({}, firstItem, {
+          kind: 'question',
+          blocks: [],
+          lineCount: 0,
+          mergedAnswerGroup: true,
+          continuation: false
+        });
+        sameQuestion.forEach(function (unit) {
+          combined.blocks = combined.blocks.concat(unit.blocks || []);
+          combined.lineCount += Number(unit.lineCount) || 0;
+        });
+        combined.estimatedHeight = estimateExamUnitHeight(combined);
+        mergedItems.push(combined);
+      }
+      mergedIndex += sameQuestion.length;
+    }
+    return mergedItems;
   }
 
   function paginateExamItems(items, firstPageCapacityOverride) {
     var pages = [];
     var current = { items: [], part: '', usedCm: 0, continuationHeading: '', questionContinuation: '' };
+    var currentPrepared = false;
     // Keep room for the first-page header and notice inside the same fixed frame.
     var firstPageCapacity = Number.isFinite(firstPageCapacityOverride) && firstPageCapacityOverride > 0 ?
       firstPageCapacityOverride : 18.3;
@@ -1514,6 +1637,7 @@
     function finishPage() {
       if (current.items.length) pages.push(current);
       current = { items: [], part: '', usedCm: 0, continuationHeading: '', questionContinuation: '' };
+      currentPrepared = false;
     }
 
     function itemHeight(item) {
@@ -1532,7 +1656,8 @@
     }
 
     function preparePageFor(item) {
-      if (current.items.length) return;
+      if (currentPrepared) return;
+      currentPrepared = true;
       current.part = item.part || 'B';
       var headings = pageStartHeadings(item);
       current.continuationHeading = headings.section;
@@ -1580,10 +1705,53 @@
       group.forEach(appendItemWithoutBreak);
     }
 
+    function appendMergedUnit(unit) {
+      if (current.items.length && current.usedCm + itemHeight(unit) > pageCapacity()) finishPage();
+      preparePageFor(unit);
+      var remaining = Number(unit.lineCount) || 0;
+      var bodyHeight = Math.max(0, itemHeight(unit) - remaining * 0.77);
+      if (!remaining || current.usedCm + bodyHeight + remaining * 0.77 <= pageCapacity()) {
+        appendItemWithoutBreak(unit);
+        return;
+      }
+      var continuationSegment = false;
+      while (remaining > 0) {
+        var availableLines = Math.floor((pageCapacity() - current.usedCm - bodyHeight) / 0.77);
+        if (availableLines < 1) {
+          throw new Error('A merged question stem and its first answer line exceed the page capacity.');
+        }
+        var lineChunk = Math.min(remaining, availableLines);
+        var segment = Object.assign({}, unit, {
+          blocks: continuationSegment ? [] : unit.blocks,
+          continuation: continuationSegment,
+          headingBefore: continuationSegment ? '' : unit.headingBefore,
+          lineCount: lineChunk,
+          estimatedHeight: bodyHeight + lineChunk * 0.77
+        });
+        appendItemWithoutBreak(segment);
+        remaining -= lineChunk;
+        if (remaining > 0) {
+          finishPage();
+          var continuationUnit = Object.assign({}, unit, {
+            blocks: [], lineCount: remaining, continuation: true,
+            headingBefore: '', estimatedHeight: 0.05 + remaining * 0.77
+          });
+          preparePageFor(continuationUnit);
+          bodyHeight = 0.05;
+          continuationSegment = true;
+        }
+      }
+    }
+
     for (var index = 0; index < items.length;) {
       var group = groupAt(index);
       var first = group[0];
       if (first.pageBreakBefore && current.items.length) finishPage();
+      if (first.mergedAnswerGroup && group.length === 1) {
+        appendMergedUnit(first);
+        index += group.length;
+        continue;
+      }
       var capacity = pageCapacity();
       var startHeight = current.items.length ? 0 : pageStartHeadings(first).height;
       var completeHeight = startHeight + groupHeight(group);
@@ -1843,9 +2011,10 @@
       if (!Array.isArray(result.paperPages) || !Array.isArray(result.answerPages)) {
         throw new Error('補測模組缺少通用 A4 頁面資料。');
       }
-      var paperPages = examLayout ? buildExamPages(result.paperPages, result, assessment) :
-        buildPages(result.paperPages, assessment, result, false);
-      var answerPages = buildPages(result.answerPages, assessment, result, true);
+      var printableResult = resultForSeries(result, elements.seriesSelect.value);
+      var paperPages = examLayout ? buildExamPages(printableResult.paperPages, printableResult, assessment) :
+        buildPages(printableResult.paperPages, assessment, printableResult, false);
+      var answerPages = buildPages(printableResult.answerPages, assessment, printableResult, true);
       if (window.MathJax && window.MathJax.typesetClear) window.MathJax.typesetClear([elements.printRoot]);
       elements.printRoot.replaceChildren.apply(elements.printRoot,
         paperPages.concat(answerPages));
@@ -1936,7 +2105,8 @@
     var previewReady = await refreshPreview();
     if (!previewReady || !currentResult) return;
     var assessment = assessmentById(elements.assessmentSelect.value);
-    var printFilename = buildPrintFilename(assessment, elements.dateInput.value, currentResult.version, category);
+    var printFilename = buildPrintFilename(assessment, elements.dateInput.value, currentResult.version, category,
+      undefined, elements.seriesSelect.value);
     document.body.dataset.printMode = category;
     setPrintLastPage(category);
     addPrintRecord(category);
@@ -2056,6 +2226,10 @@
     elements.dateInput.addEventListener('change', refreshPreview);
     elements.versionInput.addEventListener('input', refreshPreview);
     elements.layoutSelect.addEventListener('change', refreshPreview);
+    elements.seriesSelect.addEventListener('change', function () {
+      updatePaperActionLabel();
+      refreshPreview();
+    });
     elements.newVersionButton.addEventListener('click', function () { generateAnotherVersion(); });
     elements.schoolInput.addEventListener('input', function () {
       selectedSchool = null;
@@ -2129,6 +2303,7 @@
       catalogS1: 'catalog-s1', catalogS4: 'catalog-s4', catalogM2: 'catalog-m2',
       catalogM2Empty: 'catalog-m2-empty', assessmentSelect: 'assessment-select',
       dateInput: 'date-input', versionInput: 'version-input', versionHelp: 'version-help', layoutSelect: 'layout-select',
+      seriesSelect: 'series-select',
       schoolInput: 'school-input', newVersionButton: 'new-version-button', previewSection: 'preview-section',
       schoolSuggestions: 'school-suggestions', nextVersion: 'next-version',
       selectionStatus: 'selection-status', printRoot: 'print-root', historyList: 'history-list',
