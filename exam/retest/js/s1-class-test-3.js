@@ -407,10 +407,10 @@
     first.push({ kind: 'answerHeading', text: '乙部　解答題（16分）。請列出計算步驟；第5、6題答案請註明(a)/(b)。' });
     first.push({ kind: 'question', number: '5', text: '化簡下列代數式。' });
     first.push({ kind: 'subquestion', label: 'a', text: '$' + q5Expression(q5) + '$。', marks: 2, blankCm: 0, examAnswerRows: 0 });
-    first.push({ kind: 'subquestion', label: 'b', text: '當 $' + q5.variable + '=' + q5.value + '$ 時，求原式的值。', marks: 2, blankCm: 4.6, examAnswerRows: 6 });
+    first.push({ kind: 'subquestion', label: 'b', text: '當 $' + q5.variable + '=' + q5.value + '$ 時，求原式的值。', marks: 2, blankCm: 4.1, examAnswerRows: 6 });
     first.push({ kind: 'question', number: '6', text: '文具部' + q6.item1 + '每' + q6.unit1 + q6.price1 + '元，' + q6.item2 + '每' + q6.unit2 + q6.price2 + '元。' + q6.buyer + '買了 $x$ ' + q6.unit1 + q6.item1 + '和' + q6.quantity2 + q6.item2 + '。', pageBreakBefore: true });
     first.push({ kind: 'subquestion', label: 'a', text: '設總費用為 $C$ 元，寫出 $C$ 的代數式。', marks: 1, blankCm: 0, examAnswerRows: 0 });
-    first.push({ kind: 'subquestion', label: 'b', text: '若 $x=' + q6.x + '$，求總費用。', marks: 2, blankCm: 5.4, examAnswerRows: 5 });
+    first.push({ kind: 'subquestion', label: 'b', text: '若 $x=' + q6.x + '$，求總費用。', marks: 2, blankCm: 4.4, examAnswerRows: 5 });
     var sequence = [1, 2, 3, 4].map(function (n) { return q7.first + (n - 1) * q7.difference; });
     var question7 = { kind: 'question', number: '7', text: '數列 $' + sequence.join(',') + ',\\ldots$ 按規律排列。' };
 

@@ -896,13 +896,18 @@
     return steps;
   }
   function pagesFor(params, questions) {
+    function blankCmForMarks(marks) {
+      return Number(marks) > 0 ? Math.round(Number(marks) * 14) / 10 : 0;
+    }
     function q(number, label, key, marks, lines) {
       return { kind: 'question', number: String(number), subquestionLabel: label,
-        text: questions[key], marks: marks, answerLineCount: lines || 2 };
+        text: questions[key], marks: marks, answerLineCount: lines || 2,
+        blankCm: blankCmForMarks(marks) };
     }
     function sub(label, key, marks, lines) {
       return { kind: 'subquestion', label: label, alignWithQuestion: true,
-        text: questions[key], marks: marks, answerLineCount: lines || 2 };
+        text: questions[key], marks: marks, answerLineCount: lines || 2,
+        blankCm: blankCmForMarks(marks) };
     }
     var first = [q(1, 'a', 'q1a', MARKS['1a'], 2), sub('b', 'q1b', MARKS['1b'], 2),
       { kind: 'spacer', cm: 0.6 }, q(2, 'a', 'q2a', MARKS['2a'], 2), sub('b', 'q2b', MARKS['2b'], 2)];

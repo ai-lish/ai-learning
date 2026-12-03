@@ -1188,7 +1188,9 @@
       return subquestionBlock;
     }
     if (block.kind === 'answerHeading') {
-      var heading = textElement('div', 'answer-heading');
+      var headingText = String(block.text || '');
+      var isTotalHeading = /^(?:Total:|總分：)/.test(headingText.trim());
+      var heading = textElement('div', 'answer-heading' + (isTotalHeading ? ' answer-heading--total' : ''));
       appendPlainOrMath(heading, block.text || '');
       return heading;
     }
@@ -1309,29 +1311,48 @@
     var totals = Object.create(null);
     var lastByQuestion = Object.create(null);
     var activeQuestion = '';
+    var activeGroup = '';
     (pages || []).forEach(function (page, pageIndex) {
       (page.blocks || []).forEach(function (block, blockIndex) {
-        if (block.kind === 'question') activeQuestion = String(block.number == null ? '' : block.number);
+        if (block.kind === 'question') {
+          activeQuestion = String(block.number == null ? '' : block.number);
+          activeGroup = String(block.blankCmGroup == null ? activeQuestion : block.blankCmGroup);
+          var questionSpace = Math.max(0, Number(block.blankCm) || 0);
+          if (questionSpace > 0) totals[activeGroup] = (totals[activeGroup] || 0) + questionSpace;
+          if (questionSpace > 0 || Object.prototype.hasOwnProperty.call(totals, activeGroup)) {
+            lastByQuestion[activeGroup] = { pageIndex: pageIndex, blockIndex: blockIndex };
+          }
+        }
         if (block.kind === 'subquestion' && activeQuestion) {
-          totals[activeQuestion] = (totals[activeQuestion] || 0) + Math.max(0, Number(block.blankCm) || 0);
-          lastByQuestion[activeQuestion] = { pageIndex: pageIndex, blockIndex: blockIndex };
+          var subquestionGroup = String(block.blankCmGroup == null ? activeGroup : block.blankCmGroup);
+          totals[subquestionGroup] = (totals[subquestionGroup] || 0) + Math.max(0, Number(block.blankCm) || 0);
+          lastByQuestion[subquestionGroup] = { pageIndex: pageIndex, blockIndex: blockIndex };
         }
       });
     });
 
     activeQuestion = '';
+    activeGroup = '';
     return (pages || []).map(function (page, pageIndex) {
       var blocks = [];
       (page.blocks || []).forEach(function (block, blockIndex) {
-        if (block.kind === 'question') activeQuestion = String(block.number == null ? '' : block.number);
+        if (block.kind === 'question') {
+          activeQuestion = String(block.number == null ? '' : block.number);
+          activeGroup = String(block.blankCmGroup == null ? activeQuestion : block.blankCmGroup);
+        }
         if (block.kind === 'subquestion' && activeQuestion) {
           blocks.push(Object.assign({}, block, { blankCm: 0 }));
-          var last = lastByQuestion[activeQuestion];
-          if (last && last.pageIndex === pageIndex && last.blockIndex === blockIndex && totals[activeQuestion] > 0) {
-            blocks.push({ kind: 'spacer', cm: totals[activeQuestion], combinedAnswerSpace: true,
-              combinedQuestionNumber: activeQuestion });
-          }
         } else blocks.push(block);
+        var group = block.kind === 'subquestion' && block.blankCmGroup != null ?
+          String(block.blankCmGroup) : activeGroup;
+        var last = lastByQuestion[group];
+        if (activeQuestion && group && last && last.pageIndex === pageIndex && last.blockIndex === blockIndex &&
+            totals[group] > 0) {
+          var answerSpacer = { kind: 'spacer', cm: totals[group], combinedAnswerSpace: true,
+            combinedQuestionNumber: activeQuestion };
+          if (group !== activeQuestion) answerSpacer.combinedAnswerGroup = group;
+          blocks.push(answerSpacer);
+        }
       });
       return Object.assign({}, page, { blocks: blocks });
     });
@@ -1840,7 +1861,7 @@
       if (block.kind === 'question') wrapper.appendChild(renderExamQuestion(block, result, !!unit.choiceRow, assessment));
       else if (block.kind === 'subquestion') {
         var withoutBlank = Object.assign({}, block, { blankCm: 0 });
-        wrapper.appendChild(renderBlock(withoutBlank));
+        wrapper.appendChild(renderBlock(withoutBlank, { language: paperLanguageFor(assessment) }));
       } else wrapper.appendChild(renderBlock(block, { hideChoiceAnswer: true, language: paperLanguageFor(assessment) }));
     });
     if (unit.lineCount) wrapper.appendChild(renderExamWritingLines(unit.lineCount, assessment));

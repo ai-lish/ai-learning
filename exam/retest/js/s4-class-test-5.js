@@ -1002,13 +1002,20 @@
     return steps;
   }
   function paperPages(params, questions) {
+    function blankCmForMarks(marks) {
+      return Number(marks) > 0 ? Math.round(Number(marks) * 14) / 10 : 0;
+    }
     function q(number, label, key, marks, lines) {
-      return { kind: 'question', number: String(number), subquestionLabel: label || undefined,
-        text: questions[key], marks: marks, answerLineCount: lines || 2 };
+      var block = { kind: 'question', number: String(number), subquestionLabel: label || undefined,
+        text: questions[key], marks: marks, answerLineCount: lines || 2,
+        blankCm: blankCmForMarks(marks) };
+      if (String(number) === '7' && label) block.blankCmGroup = '7' + label;
+      return block;
     }
     function sub(label, text, marks, lines) {
       return { kind: 'subquestion', label: label, alignWithQuestion: true,
-        text: text, marks: marks, answerLineCount: lines || 2 };
+        text: text, marks: marks, answerLineCount: lines || 2,
+        blankCm: blankCmForMarks(marks) };
     }
     var q1 = [q(1, 'a', 'q1a', MARKS['1a'], 1), sub('b', questions.q1b, MARKS['1b'], 1)];
     var q2 = [q(2, null, 'q2', MARKS['2'], 7)];
