@@ -104,7 +104,16 @@
     return coefficient < 0 ? '-' + base : base;
   }
   function signedInteger(value) { return value < 0 ? '−' + Math.abs(value) : String(value); }
-  function substitutionValue(value) { return '(' + signedInteger(value) + ')'; }
+  function rationalText(value) {
+    for (var denominator = 1; denominator <= 64; denominator *= 2) {
+      var numerator = Math.round(value * denominator);
+      if (Math.abs(value * denominator - numerator) < 1e-9) {
+        return fraction(numerator, denominator).replace(/^-/, '−');
+      }
+    }
+    return signedInteger(value);
+  }
+  function substitutionValue(value) { return '(' + rationalText(value) + ')'; }
   function substitutionExpression(terms, value) {
     var argument = substitutionValue(value);
     return terms.filter(function (termValue) {
@@ -226,28 +235,98 @@
     if (q.type === 'quadratic') return null;
     return q.divisorConstant;
   }
-  function q2LongDivisionSteps(params) {
-    var divisor = q2DivisorCoefficients(params), remainder = q2DividendCoefficients(params).slice();
-    var divisorDegree = divisor.length - 1, quotientDegree = remainder.length - divisor.length;
-    var quotient = new Array(quotientDegree + 1).fill(0), lines = [];
-    while (remainder.length >= divisor.length && remainder.some(function (value) { return Math.abs(value) > 1e-9; })) {
-      while (remainder.length > 1 && Math.abs(remainder[0]) < 1e-9) remainder.shift();
-      if (remainder.length < divisor.length) break;
-      var power = remainder.length - divisor.length, factor = remainder[0] / divisor[0];
+  function polynomialCoefficientCells(coefficients, includeZeroTerms) {
+    var hasNonzero = false;
+    var cells = coefficients.map(function (coefficient, index) {
+      var power = coefficients.length - index - 1;
+      var variable = power === 0 ? '' : power === 1 ? 'x' : 'x^{' + power + '}';
+      if (coefficient === 0) {
+        return includeZeroTerms ? (index === 0 ? '' : '+') + '0' + variable : '';
+      }
+      var magnitude = Math.abs(coefficient);
+      var termText = (magnitude === 1 && variable ? '' : String(magnitude)) + variable;
+      var sign = includeZeroTerms ? (index === 0 ? (coefficient < 0 ? '−' : '') : (coefficient < 0 ? '−' : '+')) :
+        (hasNonzero ? (coefficient < 0 ? '−' : '+') : (coefficient < 0 ? '−' : ''));
+      hasNonzero = true;
+      return sign + termText;
+    });
+    if (!hasNonzero && !includeZeroTerms && cells.length) cells[cells.length - 1] = '0';
+    return cells;
+  }
+  function padPolynomialCoefficients(coefficients, length) {
+    var result = coefficients.slice();
+    while (result.length < length) result.unshift(0);
+    return result;
+  }
+  function q2LongDivisionMath(params) {
+    var divisor = q2DivisorCoefficients(params), dividend = q2DividendCoefficients(params),
+      working = dividend.slice(), quotientDegree = dividend.length - divisor.length,
+      quotient = new Array(quotientDegree + 1).fill(0), operations = [], rowBreak = '\\\\',
+      horizontalRule = '\\hline', columnCount = dividend.length,
+      alignment = new Array(columnCount + 1).join('r');
+    while (working.length >= divisor.length && working.some(function (value) { return Math.abs(value) > 1e-9; })) {
+      while (working.length > 1 && Math.abs(working[0]) < 1e-9) working.shift();
+      if (working.length < divisor.length) break;
+      var power = working.length - divisor.length, factor = working[0] / divisor[0];
       quotient[quotientDegree - power] = factor;
-      var monomial = new Array(power + 1).fill(0); monomial[0] = factor;
-      var product = multiplyPolynomials(divisor, monomial), padded = remainder.slice();
-      while (padded.length < product.length) padded.push(0);
-      var next = padded.map(function (value, index) { return value - (product[index] || 0); });
-      lines.push({ question: '2', text: (lines.length ? '　　　' : '2　') +
-        '相除首項，商式項為 $' + term(factor, power) + '$；$' + q2DivisorText(params) +
-        '$ 乘以 $' + term(factor, power) + '$ 得 $' + polynomial(product) + '$，相減後餘下 $' + polynomial(next) + '$。',
-        mark: lines.length ? '' : '(1M)' });
-      remainder = next;
+      var monomial = new Array(power + 1).fill(0);
+      monomial[0] = factor;
+      var product = multiplyPolynomials(divisor, monomial);
+      while (product.length < working.length) product.push(0);
+      var remainder = working.map(function (value, index) { return value - (product[index] || 0); });
+      operations.push({
+        product: padPolynomialCoefficients(product, dividend.length),
+        remainder: padPolynomialCoefficients(remainder, dividend.length)
+      });
+      working = remainder;
     }
-    lines.push({ question: '2', text: '　　　商式為 $' + polynomial(quotient) + '$。', mark: '(1A)' });
-    lines.push({ question: '2', text: '　　　餘式為 $' + polynomial(remainder) + '$。', mark: '(1A)' });
-    return lines;
+    var math = '\\displaystyle\\begin{array}{r|' + alignment + '}&' +
+      polynomialCoefficientCells(padPolynomialCoefficients(quotient, columnCount), false).join('&') +
+      rowBreak + horizontalRule + ' ' + q2DivisorText(params) + '&' +
+      polynomialCoefficientCells(dividend, true).join('&');
+    operations.forEach(function (operation) {
+      var subtraction = operation.product.map(function (coefficient) { return -coefficient; });
+      math += rowBreak + '&' + polynomialCoefficientCells(subtraction, false).join('&') +
+        rowBreak + horizontalRule + '&' + polynomialCoefficientCells(operation.remainder, false).join('&');
+    });
+    return math + '\\end{array}';
+  }
+  function q2CheckText(params) {
+    var root = q2RemainderPoint(params), dividend = q2DividendCoefficients(params);
+    if (root === null) {
+      var remainderText = params.q2.remainder < 0 ? '−' + Math.abs(params.q2.remainder) :
+        '+' + params.q2.remainder;
+      return '*Check: $P(x)=(' + q2DivisorText(params) + ')(' + q2Quotient(params) +
+        ')' + remainderText + '$';
+    }
+    var rootText = rationalText(root), expression = substitutionExpression(
+      polynomialSubstitutionTerms(dividend), root);
+    return '*Check: $P(' + rootText + ')=' + expression + '=' +
+      rationalText(params.q2.remainder) + '$';
+  }
+  function q2LongDivisionSteps(params) {
+    return [
+      markingStep('2', '2'),
+      markingStep('2', '$' + q2LongDivisionMath(params) + '$', '(1M)', 'long division'),
+      markingStep('2', q2CheckText(params), '', '', { check: true }),
+      markingStep('2', '　　　商式 ＝ $' + q2Quotient(params) + '$ //', '(1A)'),
+      markingStep('2', '　　　餘式 ＝ $' + params.q2.remainder + '$ //', '(1A)')
+    ];
+  }
+  function q3SyntheticDivisionCheck(params) {
+    var coefficients = params.q3.coefficients, root = q3Root(params), bottom = [signedInteger(coefficients[0])],
+      products = [], carry = coefficients[0];
+    for (var index = 1; index < coefficients.length; index += 1) {
+      var product = carry * root;
+      products.push(rationalText(product));
+      carry = coefficients[index] + product;
+      bottom.push(rationalText(carry));
+    }
+    var productCells = [''].concat(products);
+    return '*Check: $\\displaystyle\\begin{array}{r|' + new Array(coefficients.length + 1).join('r') + '}' +
+      rationalText(root) + '&' + coefficients.map(function (value) { return signedInteger(value); }).join('&') +
+      '\\\\&' + productCells.join('&') + '\\\\\\hline&' + bottom.join('&') +
+      '\\end{array}$';
   }
   function q3Root(params) {
     if (params.q3.type === 'linear-2x-minus') return 0.5;
@@ -308,7 +387,7 @@
     return total;
   }
   function q4SubstitutedExpression(params, terms) {
-    var root = q4Root(params), rootText = root === 0.5 ? '\\frac12' : signedInteger(root);
+    var root = q4Root(params), rootText = rationalText(root);
     var argument = '(' + rootText + ')';
     return terms.map(function (item, index) {
       var coefficient = item.coefficient, negative = typeof coefficient === 'number' && coefficient < 0;
@@ -321,10 +400,10 @@
   function q4GeneratedEquation(params) {
     var terms = q4ExpressionTerms(params), left = q4SubstitutedExpression(params, terms);
     if (params.q4.type === 'equal-remainders') {
-      var rootText = q4Root(params) === 0.5 ? '\\frac12' : q4Root(params);
+      var rootText = rationalText(q4Root(params));
       return '$f(' + rootText + ')=g(' + rootText + ')$。';
     }
-    return '$P(' + (q4Root(params) === 0.5 ? '\\frac12' : q4Root(params)) + ')=' + left + '=' + q4RemainderText(params) + '$。';
+    return '$P(' + rationalText(q4Root(params)) + ')=' + left + '=' + q4RemainderText(params) + '$。';
   }
   function q4SimplifiedEquation(params) {
     var q = params.q4, root = q4Root(params), terms = q4ExpressionTerms(params), coefficient = 0, constant = 0;
@@ -424,12 +503,18 @@
     return [{ kind: 'factor', root: params.q6.root },
       { kind: 'remainder', root: -params.q6.divisorShift, value: q6Remainder(params) }];
   }
+  function q6ConditionTarget(condition) {
+    return condition.kind === 'factor' ? 0 : condition.value;
+  }
+  function q6ConditionCriterion(condition) {
+    return q6ConditionTarget(condition) === 0 ? '因式定理' : '餘式定理';
+  }
   function q6EquationAt(params, condition) {
     var x = condition.root, q = params.q6;
     var lhs = linearCombinationText([
       { coefficient: x * x, variable: 'a' }, { coefficient: x, variable: 'b' }
     ]);
-    var rhs = (condition.kind === 'factor' ? 0 : condition.value) - q.leading * x * x * x - q.constant;
+    var rhs = q6ConditionTarget(condition) - q.leading * x * x * x - q.constant;
     return { x: x, lhs: lhs + '=' + signedInteger(rhs), rhs: rhs };
   }
   function q6UniqueDeterminant(params) {
@@ -439,34 +524,74 @@
     return x * x * y - y * y * x;
   }
   function q6VariantSteps(params) {
-    var conditions = q6Conditions(params), equations = conditions.slice(0, 2).map(function (condition) {
-      var terms = [{ coefficient: params.q6.leading, power: 3 }, { coefficient: 'a', power: 2 },
-        { coefficient: 'b', power: 1 }, { coefficient: params.q6.constant, power: 0 }];
-      return { condition: condition, equation: substitutionEquation('g', terms, condition.root) };
-    });
+    var conditions = q6Conditions(params);
     if (params.q6.type === 'quadratic-factor') {
       var quadratic = conditions[0].coefficients;
       var quotientConstant = params.q6.constant / quadratic[2];
-      var quotient = params.q6.leading === 1 ? 'x+c' : '2x+c';
+      var quotientLeading = params.q6.leading / quadratic[0];
+      var quotient = term(quotientLeading, 1).replace(/^\+/, '') + '+c';
       var constantTermEquation = (quadratic[2] === -1 ? '−c' : quadratic[2] === 1 ? 'c' :
         signedInteger(quadratic[2]) + 'c') + '=' + signedInteger(params.q6.constant);
-      var u = quadratic[1], v = quadratic[2], leading = params.q6.leading, constant = params.q6.constant;
-      var x2Constant = leading * u + quotientConstant;
-      var xConstant = leading * v + quotientConstant * u;
+      var leading = params.q6.leading, constant = params.q6.constant;
+      var x2Constant = quadratic[0] * quotientConstant + quadratic[1] * quotientLeading;
+      var xConstant = quadratic[1] * quotientConstant + quadratic[2] * quotientLeading;
+      var x2CoefficientWorking = 'a=(' + signedInteger(quadratic[0]) + ')(' +
+        signedInteger(quotientConstant) + ')+(' + signedInteger(quadratic[1]) + ')(' +
+        signedInteger(quotientLeading) + ')=' + signedInteger(x2Constant);
+      var xCoefficientWorking = 'b=(' + signedInteger(quadratic[1]) + ')(' +
+        signedInteger(quotientConstant) + ')+(' + signedInteger(quadratic[2]) + ')(' +
+        signedInteger(quotientLeading) + ')=' + signedInteger(xConstant);
       return [
-        { text: '6　設 $g(x)=(' + polynomial(quadratic) + ')(' + quotient + ')$。比較常數項：$' +
-          constantTermEquation + '$，得 $c=' + signedInteger(quotientConstant) + '$。', mark: '(1M)' },
-        { text: '　　　展開得 $g(x)=' + polynomial([leading, x2Constant, xConstant, constant]) +
-          '$。比較係數：$a=' + signedInteger(x2Constant) + '$，$b=' + signedInteger(xConstant) + '$。', mark: '(1M)' },
-        { text: '　　　因此 $a=' + params.q6.a + '$，$b=' + params.q6.b + '$。', mark: '(1A)(1A)' }
+        markingStep('6', '6　因式定理：$g(x)=(' + polynomial(quadratic) + ')(' + quotient + ')$。', '(1M)', '因式定理'),
+        markingStep('6', '　　　比較常數項：$' + constantTermEquation + '$，$c=' +
+          signedInteger(quotientConstant) + '$。'),
+        markingStep('6', '　　　展開並比較係數：$g(x)=' + polynomial([leading, x2Constant, xConstant, constant]) +
+          '$。', '(1M)', 'compare coefficients'),
+        markingStep('6', '　　　比較 $x^2$ 係數：$' + x2CoefficientWorking + '$ //', '(1A)'),
+        markingStep('6', '　　　比較 $x$ 係數：$' + xCoefficientWorking + '$ //', '(1A)')
       ];
     }
+    var equations = conditions.slice(0, 2).map(function (condition) {
+      var terms = [{ coefficient: params.q6.leading, power: 3 }, { coefficient: 'a', power: 2 },
+        { coefficient: 'b', power: 1 }, { coefficient: params.q6.constant, power: 0 }];
+      return { condition: condition, target: q6ConditionTarget(condition),
+        equation: substitutionEquation('g', terms, condition.root), solved: q6EquationAt(params, condition) };
+    });
+    var first = equations[0], second = equations[1], x1 = first.solved.x, x2 = second.solved.x,
+      multiplier1 = Math.abs(x2), multiplier2 = Math.abs(x1), eliminationLabel, combinedA, combinedRhs;
+    if (x1 * x2 < 0) {
+      eliminationLabel = (multiplier1 === 1 ? '①' : '①×' + multiplier1) + ' + ' +
+        (multiplier2 === 1 ? '②' : '②×' + multiplier2);
+      combinedA = multiplier1 * x1 * x1 + multiplier2 * x2 * x2;
+      combinedRhs = multiplier1 * first.solved.rhs + multiplier2 * second.solved.rhs;
+    } else if (multiplier1 * x1 * x1 - multiplier2 * x2 * x2 > 0) {
+      eliminationLabel = (multiplier1 === 1 ? '①' : '①×' + multiplier1) + ' − ' +
+        (multiplier2 === 1 ? '②' : '②×' + multiplier2);
+      combinedA = multiplier1 * x1 * x1 - multiplier2 * x2 * x2;
+      combinedRhs = multiplier1 * first.solved.rhs - multiplier2 * second.solved.rhs;
+    } else {
+      eliminationLabel = (multiplier2 === 1 ? '②' : '②×' + multiplier2) + ' − ' +
+        (multiplier1 === 1 ? '①' : '①×' + multiplier1);
+      combinedA = multiplier2 * x2 * x2 - multiplier1 * x1 * x1;
+      combinedRhs = multiplier2 * second.solved.rhs - multiplier1 * first.solved.rhs;
+    }
+    var valueA = combinedRhs / combinedA,
+      valueB = (second.solved.rhs - x2 * x2 * valueA) / x2,
+      combinedEquation = linearCombinationText([{ coefficient: combinedA, variable: 'a' }]) +
+        '=' + signedInteger(combinedRhs),
+      bSubstitution = linearCombinationText([
+        { coefficient: x2 * x2, variable: '(' + signedInteger(valueA) + ')' },
+        { coefficient: x2, variable: 'b' }
+      ]) + '=' + signedInteger(second.solved.rhs);
     return [
-      { text: '6　$' + equations[0].equation + '=' + (equations[0].condition.kind === 'factor' ? '0' :
-        signedInteger(equations[0].condition.value)) + '$。', mark: '(1M)' },
-      { text: '　　　$' + equations[1].equation + '=' + (equations[1].condition.kind === 'factor' ? '0' :
-        signedInteger(equations[1].condition.value)) + '$。', mark: '(1M)' },
-      { text: '　　　解聯立方程，得 $a=' + params.q6.a + '$ 及 $b=' + params.q6.b + '$。', mark: '(1A)(1A)' }
+      markingStep('6', '6　$' + first.solved.lhs + '$　……①',
+        '(1M)', q6ConditionCriterion(first.condition)),
+      markingStep('6', '　　　$' + second.solved.lhs + '$　……②',
+        '(1M)', q6ConditionCriterion(second.condition)),
+      markingStep('6', '　　　' + eliminationLabel + '：$' + combinedEquation + '$'),
+      markingStep('6', '　　　$a=' + rationalText(valueA) + '$ //', '(1A)'),
+      markingStep('6', '　　　代入②：$' + bSubstitution + '$'),
+      markingStep('6', '　　　$b=' + rationalText(valueB) + '$ //', '(1A)')
     ];
   }
   function q7Discriminant(params) { return params.q7.n * params.q7.n - 4 * params.q7.m * params.q7.k; }
@@ -501,7 +626,7 @@
     return quotient;
   }
   function q7BiiSign(params) {
-    return ['no-intersection-maximum', 'tangent-negative'].indexOf(q7BiiType(params)) >= 0 ? '-' : '+';
+    return ['no-intersection-maximum', 'tangent-negative', 'intersects-minimum'].indexOf(q7BiiType(params)) >= 0 ? '-' : '+';
   }
   function answersFor(params) {
     return {
@@ -812,10 +937,15 @@
       q6Remainder(params) + '$，求 $a$ 及 $b$ 的值。';
   }
   function q7BiTarget(params) {
-    var q = params.q7, delta = integerSqrt(q7Discriminant(params));
-    if (q.typeBi === 'alpha-difference') return fraction(delta, q.m);
-    if (q.typeBi === 'difference-of-squares') return q7DifferenceSquared(params);
+    var q = params.q7, delta = integerSqrt(q7Discriminant(params)), type = q.typeBi || 'difference-of-squares';
+    if (type === 'alpha-difference') return fraction(delta, q.m);
+    if (type === 'difference-of-squares') return q7DifferenceSquared(params);
     return q7SumSquares(params);
+  }
+  function q7DifferenceSquaredFromA(params) {
+    var q = params.q7;
+    if (q.typeA !== 'sum-squares') return q7Formula(params);
+    return '2\\left(' + q7Formula(params) + '\\right)-\\left(' + fraction(q.n, q.m) + '\\right)^2';
   }
   function q7BiiPolynomial(params) {
     var q = params.q7, sign = q7BiiSign(params) === '-' ? '−' : '+';
@@ -860,44 +990,72 @@
     return '求' + quantity + ' $a$，使得 $y=' + q7BiiPolynomial(params) + '$ 的圖像' + condition + '。';
   }
   function q7VariantSteps(params) {
-    var q = params.q7, sum = fraction(q.n, q.m);
+    var q = params.q7, sum = fraction(q.n, q.m), steps = [];
     var aExpression = q.typeA === 'sum-squares' ? '\\alpha^2+\\beta^2' : '(\\alpha-\\beta)^2';
     var aIdentity = q.typeA === 'sum-squares' ?
       '(\\alpha+\\beta)^2-2\\alpha\\beta' : '(\\alpha+\\beta)^2-4\\alpha\\beta';
-    var steps = [
-      { question: '7', text: '7(a)　根與係數關係：$\\alpha+\\beta=' + sum + '$，$\\alpha\\beta=\\frac{k}{' + q.m + '}$。', mark: '(1M)' },
-      { question: '7', text: '　　　$' + aExpression + '=' + aIdentity + '$。', mark: '(1M)' },
-      { question: '7', text: '　　　代入得 $' + aExpression + '=' + q7Formula(params) + '$。', mark: '(1A)' }
-    ];
-    var bi = q.typeBi, target = q7BiTarget(params), biWorking;
-    if (bi === 'alpha-difference') {
-      biWorking = '$\\alpha-\\beta=' + target + '$，平方後代入 $(\\alpha-\\beta)^2=' +
-        q7Formula({ q7: Object.assign({}, q, { typeA: 'difference-squared' }) }) + '$，';
-    } else if (bi === 'difference-of-squares') {
-      biWorking = '$\\alpha+\\beta=' + sum + '$，故 $\\alpha-\\beta=' + fraction(integerSqrt(q7Discriminant(params)), q.m) +
-        '$，再代入 $(\\alpha-\\beta)^2=' + q7Formula({ q7: Object.assign({}, q, { typeA: 'difference-squared' }) }) + '$，';
+    var aCriterion = q.typeA === 'sum-squares' ?
+      'α²+β²=(α+β)²−2αβ' : '(α−β)²=(α+β)²−4αβ';
+    steps.push(markingStep('7', '7(a)　$\\alpha+\\beta=' + sum + '$，$\\alpha\\beta=\\frac{k}{' +
+      q.m + '}$。', '(1M)', '根與係數關係'));
+    steps.push(markingStep('7', '　　　$' + aExpression + '=' + aIdentity + '$。',
+      '(1M)', aCriterion));
+    var q7RootCoefficient = q.typeA === 'sum-squares' ? 2 : 4;
+    steps.push(markingStep('7', '　　　$' + aExpression + '=\\left(\\frac{' + q.n + '}{' + q.m +
+      '}\\right)^2-\\frac{' + q7RootCoefficient + 'k}{' + q.m + '}=' + q7Formula(params) + '$ //', '(1A)'));
+
+    var bi = q.typeBi || 'difference-of-squares', target = q7BiTarget(params), sumTarget = fraction(q.n, q.m),
+      differenceSquared = q7DifferenceSquaredFromA(params), givenText = bi === 'alpha-difference' ?
+        '$\\alpha-\\beta=' + target + '$' : bi === 'difference-of-squares' ?
+          '$\\alpha-\\beta>0$，$\\alpha^2-\\beta^2=' + target + '$' :
+            '$\\alpha^2+\\beta^2=' + target + '$', equationTarget;
+    steps.push(markingStep('7', '7(b)(i)　' + givenText));
+    if (bi === 'difference-of-squares') {
+      var discriminantRoot = integerSqrt(q7Discriminant(params));
+      var difference = fraction(discriminantRoot, q.m);
+      steps.push(markingStep('7', '　　　$\\alpha^2-\\beta^2=(\\alpha+\\beta)(\\alpha-\\beta)$'));
+      steps.push(markingStep('7', '　　　$\\alpha-\\beta=\\frac{' + target + '}{' + sumTarget +
+        '}=' + difference + '$'));
+      equationTarget = '\\left(' + difference + '\\right)^2';
+    } else if (bi === 'alpha-difference') {
+      var alphaDifferenceRoot = integerSqrt(q7Discriminant(params));
+      var alphaDifference = fraction(alphaDifferenceRoot, q.m);
+      steps.push(markingStep('7', '　　　$\\alpha^2-\\beta^2=(\\alpha+\\beta)(\\alpha-\\beta)=' +
+        sumTarget + '\\times' + alphaDifference + '$'));
+      equationTarget = '\\left(' + alphaDifference + '\\right)^2';
     } else {
-      biWorking = '$\\alpha^2+\\beta^2=' + target + '=' + q7Formula({ q7: Object.assign({}, q, { typeA: 'sum-squares' }) }) + '$，';
+      equationTarget = '2\\left(' + target + '\\right)-\\left(' + sumTarget + '\\right)^2';
+      steps.push(markingStep('7', '　　　$(\\alpha-\\beta)^2=2(\\alpha^2+\\beta^2)-(\\alpha+\\beta)^2=' +
+        equationTarget + '$'));
     }
-    steps.push({ question: '7', text: '7(b)(i)　' + biWorking + '解得 $k=' + q.k + '$。', mark: '(1M)' });
-    steps.push({ question: '7', text: '　　　因此 $k=' + q.k + '$。', mark: '(1A)' });
-    var d0 = q7Discriminant(params), denominator = 4 * q.m, quotient = d0 / denominator;
-    var relation, typeBii = q7BiiType(params), kValue = q.k;
-    if (typeBii === 'intersects-minimum') relation = '$\\Delta=' + d0 + '+' + denominator + 'a\\geq0$，最小正整數 $a=1$';
-    else if (typeBii === 'no-intersection-minimum') relation = '$\\Delta=' + q.n + '^2-4(' + q.m + ')(' + kValue + '+a)=' +
-      d0 + '-' + denominator + 'a<0$，故 $a>' + fraction(d0, denominator) + '$';
-    else if (typeBii === 'no-intersection-maximum') relation = '$\\Delta=' + q.n + '^2-4(' + q.m + ')(' + kValue + '-a)=' +
-      d0 + '+' + denominator + 'a<0$，故 $a<-' + fraction(d0, denominator) + '$';
-    else if (typeBii === 'intersects-maximum') relation = '$\\Delta=' + q.n + '^2-4(' + q.m + ')(' + kValue + '+a)=' +
-      d0 + '-' + denominator + 'a\\geq0$，故 $a\\leq' + fraction(d0, denominator) + '$';
-    else if (typeBii === 'tangent-negative') relation = '$\\Delta=' + q.n + '^2-4(' + q.m + ')(' + kValue + '-a)=' +
-      d0 + '+' + denominator + 'a=0$';
-    else relation = '$\\Delta=' + q.n + '^2-4(' + q.m + ')(' + kValue + '+a)=' + d0 + '-' + denominator + 'a=0$';
-    steps.push({ question: '7', text: '7(b)(ii)　由 (b)(i)，$k=' + kValue + '$。代入判別式：' + relation + '。', mark: '(1M)' });
-    var answerLabel = typeBii === 'no-intersection-minimum' ? '最小正整數' :
+    steps.push(markingStep('7', '　　　$(\\alpha-\\beta)^2=' + differenceSquared + '$', '(1M)', '(a) result'));
+    steps.push(markingStep('7', '　　　$' + differenceSquared + '=' + equationTarget + '$'));
+    steps.push(markingStep('7', '　　　$\\therefore\\ k=' + q.k + '$ //', '(1A)'));
+
+    var typeBii = q7BiiType(params), d0 = q7Discriminant(params),
+      denominator = 4 * q.m, sign = q7BiiSign(params),
+      condition = typeBii.indexOf('no-intersection') === 0 ? '<0' :
+        typeBii.indexOf('intersects-') === 0 ? '\\geq0' : '=0',
+      expandedSign = sign === '-' ? '+' : '−',
+      deltaLine = '$=(-' + q.n + ')^2-4(' + q.m + ')(' + q.k +
+        (sign === '-' ? '-a' : '+a') + ')=' + signedInteger(d0) + expandedSign +
+        denominator + 'a' + condition + '$',
+      threshold = fraction(d0, denominator), solvedCondition;
+    if (typeBii === 'no-intersection-minimum') solvedCondition = '$a>' + threshold + '$';
+    else if (typeBii === 'no-intersection-maximum') solvedCondition = '$a<-' + threshold + '$';
+    else if (typeBii === 'intersects-maximum') solvedCondition = '$a\\leq' + threshold + '$';
+    else if (typeBii === 'tangent-negative') solvedCondition = '$a=-' + threshold + '$';
+    else if (typeBii === 'tangent-positive') solvedCondition = '$a=' + threshold + '$';
+    else solvedCondition = '$a\\geq -' + threshold + '$';
+    steps.push(markingStep('7', '7(b)(ii)　$\\Delta=b^2-4ac$'));
+    var criterion = condition === '<0' ? 'Δ<0' : condition === '=0' ? 'Δ=0' : 'Δ≥0';
+    steps.push(markingStep('7', '　　　' + deltaLine, '(1M)', criterion));
+    steps.push(markingStep('7', '　　　' + solvedCondition));
+    var answerLabel = typeBii === 'no-intersection-minimum' || typeBii === 'intersects-minimum' ? '最小正整數' :
       typeBii === 'no-intersection-maximum' ? '最大整數' :
         typeBii === 'intersects-maximum' ? '最大正整數' : '整數';
-    steps.push({ question: '7', text: '　　　因此，' + answerLabel + ' $a=' + q7BiiAnswer(params) + '$。', mark: '(1A)' });
+    steps.push(markingStep('7', '　　　$\\therefore\\ ' + answerLabel + '\\ a=' +
+      q7BiiAnswer(params) + '$ //', '(1A)'));
     return steps;
   }
   function questionTextBase(params) {
@@ -925,80 +1083,52 @@
       q7bi: String(params.q7.k), q7bii: String(q7BiiAnswer(params))
     };
   }
+  function markingStep(question, text, mark, criterion, options) {
+    var code = String(mark || '').match(/\((\d+)(M|A)\)/);
+    var markLabel = code ? '— ' + code[1] + code[2] + (code[2] === 'M' && criterion ? ': ' + criterion : '') : '';
+    var step = { question: String(question), text: text, mark: mark || '', markLabel: markLabel };
+    if (options && options.check) step.check = true;
+    if (options && options.note) step.note = true;
+    return step;
+  }
   function answerSteps(params) {
-    var q1 = params.q1, q2 = params.q2, q3 = params.q3, q4 = params.q4;
-    var divisor = linearDivisor(q2.divisorConstant);
-    var quotient = q2Quotient(params), rem3 = q3RemainderText(params), q5 = params.q5;
-    var q2FirstRemainder = polynomial([0, q2.quotient.b,
-      q2.quotient.c - q2.quotient.b * q2.divisorConstant,
-      q2.remainder - q2.quotient.c * q2.divisorConstant]);
-    var q2SecondRemainder = polynomial([0, 0, q2.quotient.c,
-      q2.remainder - q2.quotient.c * q2.divisorConstant]);
-    var q6 = params.q6, q7 = params.q7, delta = integerSqrt(q7Discriminant(params));
-    var q6RemainderRoot = -q6.divisorShift;
-    var q6RemainderEquation = substitutionEquation('g', [
-      { coefficient: q6.leading, power: 3 }, { coefficient: 'a', power: 2 },
-      { coefficient: 'b', power: 1 }, { coefficient: q6.constant, power: 0 }
-    ], q6RemainderRoot);
-    var q6SimplifiedRemainderEquation = linearCombinationText([
-      { coefficient: q6RemainderRoot * q6RemainderRoot, variable: 'a' },
-      { coefficient: q6RemainderRoot, variable: 'b' }
-    ]) + '=' + signedInteger(q6Remainder(params) - q6.leading * Math.pow(q6RemainderRoot, 3) - q6.constant);
-    var q7Delta = fraction(delta, q7.m), q7Sum = fraction(q7.n, q7.m);
-    var q7DeltaValue = q7DifferenceSquared(params);
-    var q5Proof = q5.type ? q5SubstitutionProof(params) : null;
-    var q6Proof = q6.type ? q6VariantSteps(params) : null;
-    var q2Steps = q2.type ? q2LongDivisionSteps(params) : [
-      { question: '2', text: '2　首項相除：$' + coefficientText(q2.quotient.a, 'x^{3}') + '\\div x=' + coefficientText(q2.quotient.a, 'x^{2}') + '$。', mark: '(1M)' },
-      { question: '2', text: '　　　相乘並相減：$' + polynomial(q2DividendCoefficients(params)) + '-(' +
-        divisor + ')(' + coefficientText(q2.quotient.a, 'x^{2}') + ')=' + q2FirstRemainder + '$。', mark: '' },
-      { question: '2', text: '　　　再除首項：$' + coefficientText(q2.quotient.b, 'x^{2}') + '\\div x=' +
-        coefficientText(q2.quotient.b, 'x') + '$；相乘並相減：$' + q2FirstRemainder + '-(' +
-        divisor + ')(' + coefficientText(q2.quotient.b, 'x') + ')=' + q2SecondRemainder + '$。', mark: '' },
-      { question: '2', text: '　　　最後一項：$' + coefficientText(q2.quotient.c, 'x') + '\\div x=' +
-        q2.quotient.c + '$；$' + q2SecondRemainder + '-(' + divisor + ')(' +
-        q2.quotient.c + ')=' + q2.remainder + '$。', mark: '' },
-      { question: '2', text: '　　　商式為 $' + quotient + '$。', mark: '(1A)' },
-      { question: '2', text: '　　　餘式為 $' + q2.remainder + '$。', mark: '(1A)' }
-    ];
-    var steps = [
-      { question: '1', text: '1(a)　按 $x$ 的降冪排列：$P(x)=' + q1Sorted(params) + '$。', mark: '(1A)' },
-      { question: '1', text: q1.property ? '1(b)　$P(x)$ 的' + q1PropertyLabel(params) + '是 $' + q1PropertyValue(params) + '$。' :
-        '1(b)　$P(x)$ 的次數是 $3$；$x^2$ 的係數是 $' + q1X2(params) + '$。', mark: '(1A)' },
-      { question: '3', text: '3　餘式定理：$' + (q3.type ? q3SubstitutionEquation(params) :
-        substitutionEquation('P', polynomialSubstitutionTerms(q3.coefficients), -q3.c)) + '=' + rem3 + '$。', mark: '(1M)(1A)' },
-      { question: '4', text: '4　' + (q4.type ? q4GeneratedEquation(params) : '餘式定理：$' + substitutionExpression([
-        { coefficient: q4.a, power: 3 }, { coefficient: 'k', power: 2 },
-        { coefficient: q4.b, power: 1 }, { coefficient: q4.d, power: 0 }
-      ], q4.c) + '=' + q4.remainder + '$。'), mark: '(1M)' },
-      { question: '4', text: '　　　解得 $k=' + q4.k + '$。',
-        mark: q4.type ? '(1A)' : '(1M)(1A)' },
-      { question: '5', text: '5(a)　由因式定理，' + (q5.type ? '$f(' + q5Proof.rootText + ')=0$，即 $' +
-        q5Proof.equation + '$。' : '$f(' + q5.p + ')=0$，即 $' + substitutionExpression([
-        { coefficient: 1, power: 3 }, { coefficient: 'k', power: 2 },
-        { coefficient: q5Coefficients(params)[2], power: 1 }, { coefficient: q5Coefficients(params)[3], power: 0 }
-      ], q5.p) + '=0$。'), mark: '(1M)' },
-      { question: '5', text: '　　　解得 $k=' + q5K(params) + '$。', mark: '(1A)' },
-      { question: '5', text: '5(b)　提出已知因式並分解二次因式：$f(x)=' + q5FactorText(params) + '$。', mark: '(1M)(1A)' },
-      { question: '6', text: q6.type ? q6Proof[0].text : '6　因式定理給出 $' + substitutionEquation('g', [
-        { coefficient: q6.leading, power: 3 }, { coefficient: 'a', power: 2 },
-        { coefficient: 'b', power: 1 }, { coefficient: q6.constant, power: 0 }
-      ], q6.root) + '=0$。', mark: q6.type ? q6Proof[0].mark : '(1M)' },
-      { question: '6', text: q6.type ? q6Proof[1].text : '　　　餘式定理給出 $' + q6RemainderEquation + '=' + q6Remainder(params) + '$，即 $' +
-        q6SimplifiedRemainderEquation + '$。', mark: q6.type ? q6Proof[1].mark : '(1M)' },
-      { question: '6', text: q6.type ? q6Proof[2].text : '　　　解這兩條線性方程，得 $a=' + q6.a + '$ 及 $b=' + q6.b + '$。', mark: q6.type ? q6Proof[2].mark : '(1A)(1A)' },
-      { question: '7', text: '7(a)　根與係數關係：$\\alpha+\\beta=' + q7Sum + '$，$\\alpha\\beta=\\frac{k}{' + q7.m + '}$。', mark: '(1M)' },
-      { question: '7', text: '　　　$(' + '\\alpha-\\beta)^2=(\\alpha+\\beta)^2-4\\alpha\\beta$', mark: '(1M)' },
-      { question: '7', text: '　　　$=\\left(\\frac{' + q7.n + '}{' + q7.m + '}\\right)^2-\\frac{4k}{' + q7.m + '}=' + q7Formula(params) + '$。', mark: '(1A)' },
-      { question: '7', text: '7(b)(i)　$\\alpha^2-\\beta^2=(\\alpha-\\beta)(\\alpha+\\beta)=' + q7DeltaValue + '$，而 $\\alpha-\\beta=' + q7Delta + '$。', mark: '(1M)' },
-      { question: '7', text: '　　　由 $(' + q7Delta + ')^2=\\left(\\frac{' + q7.n + '}{' + q7.m + '}\\right)^2-\\frac{4k}{' + q7.m + '}$，解得 $k=' + q7.k + '$。', mark: '(1A)' },
-      { question: '7', text: '7(b)(ii)　與 $x$ 軸相交須 $\\Delta=' + q7.n + '^2-4(' + q7.m + ')(' + q7.k + '-a)\\geq0$，故 $a\\geq -' +
-        fraction(q7Discriminant(params), 4 * q7.m) + '$。', mark: '(1M)' },
-      { question: '7', text: '　　　最小正整數 $a=1$。', mark: '(1A)' }
-    ];
-    if (q4.type) steps.splice(4, 0, { question: '4', text: '　　　' + q4SimplifiedEquation(params), mark: '(1M)' });
-    steps.splice(2, 0, ...q2Steps);
-    if (q7.typeA) steps = steps.filter(function (step) { return step.question !== '7'; }).concat(q7VariantSteps(params));
+    var q1 = params.q1, q2 = params.q2, q3 = params.q3, q4 = params.q4,
+      q5 = params.q5, q6 = params.q6, q7 = params.q7, steps = [];
+    steps.push(markingStep('1', '1(a)　$P(x)=' + q1Sorted(params) + '$ //', '(1A)'));
+    if (q1.property) {
+      steps.push(markingStep('1', '1(b)　' + q1PropertyLabel(params) + ' ＝ ' + q1PropertyValue(params) + ' //', '(1A)'));
+    } else {
+      steps.push(markingStep('1', '1(b)　次數 ＝ ' + q1Degree(params) + ' //'));
+      steps.push(markingStep('1', '　　　$x^2$ 的係數 ＝ $' + q1X2(params) + '$ //', '(1A)'));
+    }
+
+    steps = steps.concat(q2LongDivisionSteps(params));
+
+    var q3RootValue = q3Root(params), q3RootText = rationalText(q3RootValue);
+    var q3Expression = substitutionExpression(polynomialSubstitutionTerms(q3.coefficients), q3RootValue);
+    steps.push(markingStep('3', '3　$P(' + q3RootText + ')=' + q3Expression + '$', '(1M)', '餘式定理'));
+    steps.push(markingStep('3', '　　　餘式 ＝ $' + q3RemainderText(params) + '$ //', '(1A)'));
+    steps.push(markingStep('3', q3SyntheticDivisionCheck(params), '', '', { check: true }));
+
+    var q4First = q4.type ? q4GeneratedEquation(params) :
+      '$P(' + q4.c + ')=' + substitutionExpression(q4ExpressionTerms(params), q4.c) + '=' + q4.remainder + '$';
+    steps.push(markingStep('4', '4　' + q4First.replace(/[。.]$/, ''), '(1M)', '餘式定理'));
+    steps.push(markingStep('4', '　　　' + q4SimplifiedEquation(params).replace(/[。.]$/, ''), '(1M)', '化簡方程'));
+    steps.push(markingStep('4', '　　　$k=' + signedInteger(q4.k) + '$ //', '(1A)'));
+
+    var q5Proof = q5SubstitutionProof(params);
+    steps.push(markingStep('5', '5(a)　$f(' + q5Proof.rootText + ')=' + q5Proof.equation + '$', '(1M)', '因式定理'));
+    steps.push(markingStep('5', '　　　$k=' + signedInteger(q5K(params)) + '$ //', '(1A)'));
+    var q5FactorList = q5.type ? q5.factors : [[1, -q5.p], [1, q5.q], [1, q5.r]];
+    var q5KnownFactor = polynomial(q5FactorList[0]), q5Quotient = q5FactorList.slice(1).reduce(function (result, factor) {
+      return multiplyPolynomials(result, factor);
+    }, [1]);
+    steps.push(markingStep('5', '5(b)　$f(x)=(' + q5KnownFactor + ')(' + polynomial(q5Quotient) + ')$', '(1M)', '已知因式'));
+    steps.push(markingStep('5', '　　　$f(x)=' + q5FactorText(params) + '$ //', '(1A)'));
+
+    steps = steps.concat(q6VariantSteps(params));
+
+    steps = steps.concat(q7VariantSteps(params));
     return steps;
   }
   function paperPages(params, questions) {
@@ -1036,7 +1166,12 @@
     var first = steps.filter(function (step) { return ['1', '2', '3', '4'].indexOf(step.question) >= 0; });
     var second = steps.filter(function (step) { return ['5', '6', '7'].indexOf(step.question) >= 0; });
     function blocks(items) {
-      return items.map(function (step) { return { kind: 'answerStep', text: step.text, mark: step.mark }; });
+      return items.map(function (step) {
+        var block = { kind: 'answerStep', text: step.text, mark: step.mark, markLabel: step.markLabel };
+        if (step.check) block.check = true;
+        if (step.note) block.note = true;
+        return block;
+      });
     }
     return [
       { withStudentInfo: false, blocks: [{ kind: 'answerHeading', text: '評分：M 為方法分；A 為答案分。' }].concat(blocks(first)) },

@@ -327,6 +327,21 @@
   function q2FunctionTex(fn) {
     return fn === 'cosec' ? '\\operatorname{cosec}' : '\\' + fn;
   }
+  function q2WorkingText(params, fn) {
+    var value = q2Ratio(params, fn);
+    if (fn === 'sec') return '\\sec\\theta=\\frac{1}{\\cos\\theta}=\\frac{r}{x}=' + value;
+    if (fn === 'cosec') return '\\operatorname{cosec}\\theta=\\frac{1}{\\sin\\theta}=\\frac{r}{y}=' + value;
+    return q2FunctionTex(fn) + '\\theta=' + q2SideFraction(fn) + '=' + value;
+  }
+  function q2MethodText(fn) {
+    if (fn === 'sec') return '\\sec\\theta=\\frac{1}{\\cos\\theta}';
+    if (fn === 'cosec') return '\\operatorname{cosec}\\theta=\\frac{1}{\\sin\\theta}';
+    return q2FunctionTex(fn) + '\\theta=' + q2SideFraction(fn);
+  }
+  function q2FinalText(params, fn) {
+    return (fn === 'sec' ? '=\\frac{r}{x}' : fn === 'cosec' ? '=\\frac{r}{y}' : '') +
+      '=' + q2Ratio(params, fn);
+  }
   function q2AngleRange(params) {
     var bounds = {
       1: ['0^\\circ', '90^\\circ', '0', '\\frac{\\pi}{2}'],
@@ -629,228 +644,226 @@
       q4b: 'Prove that $' + q4b.left + '\\equiv ' + q4b.right + '$.'
     };
   }
+  function markingStep(question, text, mark, criterion, options) {
+    var code = String(mark || '').match(/\((\d+)(M|A)\)/);
+    var markLabel = code ? '— ' + code[1] + code[2] + (code[2] === 'M' && criterion ? ': ' + criterion : '') : '';
+    var step = { question: String(question), text: text, mark: mark || '', markLabel: markLabel };
+    if (options && options.check) step.check = true;
+    if (options && options.note) step.note = true;
+    return step;
+  }
   function q1ProofSteps(params) {
-    var q = params.q1, type = q1Type(q), theta = fraction(q.p, q.q), area = q1AreaText(q);
+    var q = params.q1, type = q1Type(q), theta = fraction(q.p, q.q), area = q1AreaText(q),
+      arcLength = q1Perimeter(q) - 2 * q.radius,
+      areaFormula = '$\\text{Area}=\\pi r^2\\left(\\frac{\\theta}{2\\pi}\\right)$',
+      arcPiCoefficient = fraction(q.radius * q.degrees, 180),
+      arcPiTerm = (arcPiCoefficient === '1' ? '' : arcPiCoefficient === '-1' ? '-' : arcPiCoefficient) + '\\pi';
     if (type === 'perimeter-theta') return [
-      { question: '1', text: '1(a) Let $\\theta$ be the angle subtended at the centre. Perimeter $=2r+r\\theta$, so $' +
-        q1Perimeter(q) + '=2(' + q.radius + ')+' + q.radius + '\\theta$.', mark: '(1M)' },
-      { question: '1', text: '      $\\theta=' + theta + '\\,\\mathrm{rad}$.', mark: '(1A)' },
-      { question: '1', text: '1(b) Area of sector $=\\frac12r^2\\theta=\\frac12(' + q.radius + ')^2(' + theta + ')=' + area + '\\,\\mathrm{cm}^2$.', mark: '(1M)(1A)' }
+      markingStep('1', '1(a)　Arc length = perimeter − 2r = ' + q1Perimeter(q) + ' − 2(' +
+        q.radius + ') = $' + arcLength + '$', '(1M)', 'arc length'),
+      markingStep('1', '　　　$\\frac{\\theta}{2\\pi}(2\\pi r)=' + arcLength + '$'),
+      markingStep('1', '　　　$\\theta=' + theta + '\\,\\mathrm{rad}$ //', '(1A)'),
+      markingStep('1', '1(b)　' + areaFormula, '(1M)', 'sector-area formula'),
+      markingStep('1', '　　　$=\\pi(' + q.radius + ')^2\\left(\\frac{' + theta + '}{2\\pi}\\right)=' +
+        area + '\\,\\mathrm{cm}^2$ //', '(1A)')
     ];
     if (type === 'area-theta') return [
-      { question: '1', text: '1(a) Area of sector $=\\frac12r^2\\theta$, so $' + area + '=\\frac12(' + q.radius + ')^2\\theta$.', mark: '(1M)' },
-      { question: '1', text: '      $\\theta=' + theta + '\\,\\mathrm{rad}$.', mark: '(1A)' },
-      { question: '1', text: '1(b) Perimeter $=2r+r\\theta=2(' + q.radius + ')+' + q.radius + '(' + theta + ')=' + q1Perimeter(q) + '\\,\\mathrm{cm}$.', mark: '(1M)(1A)' }
+      markingStep('1', '1(a)　' + areaFormula, '(1M)', 'sector-area formula'),
+      markingStep('1', '　　　$\\pi(' + q.radius + ')^2\\left(\\frac{\\theta}{2\\pi}\\right)=' + area + '$'),
+      markingStep('1', '　　　$\\theta=' + theta + '\\,\\mathrm{rad}$ //', '(1A)'),
+      markingStep('1', '1(b)　$\\text{Perimeter}=2r+r\\theta$', '(1M)', 'perimeter formula'),
+      markingStep('1', '　　　$=2(' + q.radius + ')+' + q.radius + '(' + theta + ')=' +
+        q1Perimeter(q) + '\\,\\mathrm{cm}$ //', '(1A)')
     ];
     if (type === 'radius-from-theta-perimeter') return [
-      { question: '1', text: '1(a) Perimeter $=r(2+\\theta)$, so $' + q1Perimeter(q) + '=r(2+' + theta + ')$.', mark: '(1M)' },
-      { question: '1', text: '      Hence, $r=' + q.radius + '\\,\\mathrm{cm}$.', mark: '(1A)' },
-      { question: '1', text: '1(b) Area of sector $=\\frac12r^2\\theta=\\frac12(' + q.radius + ')^2(' + theta + ')=' + area + '\\,\\mathrm{cm}^2$.', mark: '(1M)(1A)' }
+      markingStep('1', '1(a)　$2r+r\\theta=\\text{perimeter}$'),
+      markingStep('1', '　　　$r(2+' + theta + ')=' +
+        q1Perimeter(q) + '$', '(1M)', 'perimeter formula'),
+      markingStep('1', '　　　$\\therefore\\ r=' + q.radius + '\\,\\mathrm{cm}$ //', '(1A)'),
+      markingStep('1', '1(b)　' + areaFormula, '(1M)', 'sector-area formula'),
+      markingStep('1', '　　　$=\\pi(' + q.radius + ')^2\\left(\\frac{' + theta + '}{2\\pi}\\right)=' +
+        area + '\\,\\mathrm{cm}^2$ //', '(1A)')
     ];
     return [
-      { question: '1', text: '1(a) Convert the angle to radians. Then arc length $s=r\\theta$, so $' +
-        fraction(q.radius * q.degrees, 180) + '\\pi=r\\cdot\\frac{' + q.degrees + '\\pi}{180}$.', mark: '(1M)' },
-      { question: '1', text: '      Hence, $r=' + q.radius + '\\,\\mathrm{cm}$.', mark: '(1A)' },
-      { question: '1', text: '1(b) Area of sector $=\\frac12r^2\\theta=\\frac12(' + q.radius + ')^2\\cdot\\frac{' +
-        q.degrees + '\\pi}{180}=' + area + '\\,\\mathrm{cm}^2$.', mark: '(1M)(1A)' }
+      markingStep('1', '1(a)　$\\theta=' + q.degrees + '^\\circ=\\frac{' + q.degrees + '\\pi}{180}$'),
+      markingStep('1', '　　　$r\\left(\\frac{' + q.degrees + '\\pi}{180}\\right)=' +
+        arcPiTerm + '$', '(1M)', 'arc length'),
+      markingStep('1', '　　　$\\therefore\\ r=' + q.radius + '\\,\\mathrm{cm}$ //', '(1A)'),
+      markingStep('1', '1(b)　' + areaFormula, '(1M)', 'sector-area formula'),
+      markingStep('1', '　　　$=\\pi(' + q.radius + ')^2\\left(\\frac{\\frac{' + q.degrees +
+        '\\pi}{180}}{2\\pi}\\right)=' + area + '\\,\\mathrm{cm}^2$ //', '(1A)')
     ];
   }
   function q2ProofSteps(params) {
-    var q = params.q2, asked = q2AskedFunctions(q), known = q2KnownFunction(q);
-    if (!q.knownFn) return [
-      { question: '2', text: '2(a) By Pythagoras\' theorem, the hypotenuse is $' + q.hypotenuse + '$. Since $\\theta$ lies in Quadrant ' + q.quadrant + ', ', mark: '(1M)' },
-      { question: '2', text: '      $\\sec\\theta=' + q2Sec(q) + '$.', mark: '(1A)' },
-      { question: '2', text: '2(b) Similarly, $\\operatorname{cosec}\\theta=' + q2Cosec(q) + '$.', mark: '(1M)(1A)' }
-    ];
+    var q = params.q2, asked = q2AskedFunctions(q), x = signX(q.quadrant) * q.adjacent,
+      y = signY(q.quadrant) * q.opposite, xText = q2CoordinateValue(q, 'x'),
+      yText = q2CoordinateValue(q, 'y'), xSquared = x < 0 ? '(' + xText + ')^2' : xText + '^2',
+      ySquared = y < 0 ? '(' + yText + ')^2' : yText + '^2';
     return [
-      { question: '2', text: q2PythagorasStep(q, known), mark: '(1M)' },
-      { question: '2', text: '      $' + q2RatioFromSides(q, asked[0]) + '$.', mark: '(1A)' },
-      { question: '2', text: '2(b) In Quadrant ' + q.quadrant + ', $x=' + q2CoordinateValue(q, 'x') +
-        '$, $y=' + q2CoordinateValue(q, 'y') + '$ and $r=' + q.hypotenuse + '$, so $' +
-        q2FunctionSetup(q, asked[1]) + '$.', mark: '(1M)' },
-      { question: '2', text: '      $' + q2RatioFromSides(q, asked[1]) + '$.', mark: '(1A)' }
+      markingStep('2', '2(a)　From the figure, $P(x,y)=(' + xText + ',' + yText + ')$.', '', ''),
+      markingStep('2', '　　　$PO=\\sqrt{x^2+y^2}=\\sqrt{' + xSquared + '+' + ySquared + '}=' + q.hypotenuse + '$', '(1M)', 'find PO'),
+      markingStep('2', '　　　$' + q2WorkingText(q, asked[0]) + '$ //', '(1A)'),
+      markingStep('2', '2(b)　$' + q2MethodText(asked[1]) + '$', '(1M)', 'trigonometric ratio'),
+      markingStep('2', '　　　$' + q2FinalText(q, asked[1]) + '$ //', '(1A)')
     ];
   }
   function q3Proof(params) {
+    var identityIndex = q3IdentityIndex(params.q3), identity = Q3_IDENTITY_TEXT[identityIndex], proofLines;
     if (typeof params.q3.identity === 'number') {
-      var identityIndex = params.q3.identity;
-      var proofLines = [
-        ['\\frac{(1-\\cos x)^2+\\sin^2x}{\\sin x(1-\\cos x)}',
-          '\\frac{2(1-\\cos x)}{\\sin x(1-\\cos x)}=\\frac{2}{\\sin x}', '2\\operatorname{cosec} x'],
-        ['\\frac{\\sin^2x+(1+\\cos x)^2}{\\sin x(1+\\cos x)}',
-          '\\frac{2(1+\\cos x)}{\\sin x(1+\\cos x)}=\\frac{2}{\\sin x}', '2\\operatorname{cosec} x'],
-        ['\\frac{\\cos^2x+(1-\\sin x)^2}{\\cos x(1-\\sin x)}',
-          '\\frac{2(1-\\sin x)}{\\cos x(1-\\sin x)}=\\frac{2}{\\cos x}', '2\\sec x'],
-        ['\\frac{\\cos^2x+(1+\\sin x)^2}{\\cos x(1+\\sin x)}',
-          '\\frac{2(1+\\sin x)}{\\cos x(1+\\sin x)}=\\frac{2}{\\cos x}', '2\\sec x'],
-        ['\\frac{(1+\\sin x)+(1-\\sin x)}{(1-\\sin x)(1+\\sin x)}',
-          '\\frac{2}{1-\\sin^2x}=\\frac{2}{\\cos^2x}', '2\\sec^2 x'],
-        ['\\frac{(1+\\cos x)+(1-\\cos x)}{(1-\\cos x)(1+\\cos x)}',
-          '\\frac{2}{1-\\cos^2x}=\\frac{2}{\\sin^2x}', '2\\operatorname{cosec}^2 x'],
-        ['\\frac{\\frac{1}{\\cos x}-\\cos x}{\\sin x}',
-          '\\frac{1-\\cos^2x}{\\sin x\\cos x}=\\frac{\\sin^2x}{\\sin x\\cos x}', '\\tan x'],
-        ['\\frac{\\frac{1}{\\sin x}-\\sin x}{\\cos x}',
-          '\\frac{1-\\sin^2x}{\\sin x\\cos x}=\\frac{\\cos^2x}{\\sin x\\cos x}', '\\cot x']
+      proofLines = [
+        ['\\frac{(1-\\cos x)^2+\\sin^2x}{\\sin x(1-\\cos x)}', '\\frac{2(1-\\cos x)}{\\sin x(1-\\cos x)}=\\frac{2}{\\sin x}', '2\\operatorname{cosec} x'],
+        ['\\frac{\\sin^2x+(1+\\cos x)^2}{\\sin x(1+\\cos x)}', '\\frac{2(1+\\cos x)}{\\sin x(1+\\cos x)}=\\frac{2}{\\sin x}', '2\\operatorname{cosec} x'],
+        ['\\frac{\\cos^2x+(1-\\sin x)^2}{\\cos x(1-\\sin x)}', '\\frac{2(1-\\sin x)}{\\cos x(1-\\sin x)}=\\frac{2}{\\cos x}', '2\\sec x'],
+        ['\\frac{\\cos^2x+(1+\\sin x)^2}{\\cos x(1+\\sin x)}', '\\frac{2(1+\\sin x)}{\\cos x(1+\\sin x)}=\\frac{2}{\\cos x}', '2\\sec x'],
+        ['\\frac{(1+\\sin x)+(1-\\sin x)}{(1-\\sin x)(1+\\sin x)}', '\\frac{2}{1-\\sin^2x}=\\frac{2}{\\cos^2x}', '2\\sec^2 x'],
+        ['\\frac{(1+\\cos x)+(1-\\cos x)}{(1-\\cos x)(1+\\cos x)}', '\\frac{2}{1-\\cos^2x}=\\frac{2}{\\sin^2x}', '2\\operatorname{cosec}^2 x'],
+        ['\\frac{\\frac{1}{\\cos x}-\\cos x}{\\sin x}', '\\frac{1-\\cos^2x}{\\sin x\\cos x}=\\frac{\\sin^2x}{\\sin x\\cos x}', '\\tan x'],
+        ['\\frac{\\frac{1}{\\sin x}-\\sin x}{\\cos x}', '\\frac{1-\\sin^2x}{\\sin x\\cos x}=\\frac{\\cos^2x}{\\sin x\\cos x}', '\\cot x']
       ][identityIndex];
-      return [
-        { question: '3', text: '3(a) $' + Q3_IDENTITY_TEXT[identityIndex].left + '=' + proofLines[0] + '$', mark: '(1M)' },
-        { question: '3', text: '      $=' + proofLines[1] + '$', mark: '(1M)' },
-        { question: '3', text: '      $=' + proofLines[2] + '$. Hence, the identity is proved.', mark: '(1A)' }
-      ];
+    } else {
+      proofLines = params.q3.identity === 'minus' ?
+        ['\\frac{(1-\\cos x)^2+\\sin^2x}{\\sin x(1-\\cos x)}', '\\frac{2(1-\\cos x)}{\\sin x(1-\\cos x)}=\\frac{2}{\\sin x}', '2\\operatorname{cosec} x'] :
+        ['\\frac{\\sin^2x+(1+\\cos x)^2}{\\sin x(1+\\cos x)}', '\\frac{2(1+\\cos x)}{\\sin x(1+\\cos x)}=\\frac{2}{\\sin x}', '2\\operatorname{cosec} x'];
     }
-    var form = params.q3.identity === 'minus' ?
-      '\\frac{1-\\cos x}{\\sin x}+\\frac{\\sin x}{1-\\cos x}' :
-      '\\frac{\\sin x}{1+\\cos x}+\\frac{1+\\cos x}{\\sin x}';
-    var middle = params.q3.identity === 'minus' ?
-      '\\frac{(1-\\cos x)^2+\\sin^2x}{\\sin x(1-\\cos x)}' :
-      '\\frac{\\sin^2x+(1+\\cos x)^2}{\\sin x(1+\\cos x)}';
-    var numerator = params.q3.identity === 'minus' ? '2(1-\\cos x)' : '2(1+\\cos x)';
-    var denominator = params.q3.identity === 'minus' ? '\\sin x(1-\\cos x)' : '\\sin x(1+\\cos x)';
     return [
-      { question: '3', text: '3(a) $' + form + '=' + middle + '$', mark: '(1M)' },
-      { question: '3', text: '      $=\\frac{' + numerator + '}{' + denominator + '}=\\frac{2}{\\sin x}$', mark: '(1M)' },
-      { question: '3', text: '      $=2\\operatorname{cosec} x$. Hence, the identity is proved.', mark: '(1A)' }
+      markingStep('3', '3(a)　L.H.S. $=' + identity.left + '$'),
+      markingStep('3', '　　　$=' + proofLines[0] + '$', '(1M)', 'common denominator'),
+      markingStep('3', '　　　$=' + proofLines[1] + '$', '(1M)', 'simplify numerator'),
+      markingStep('3', '　　　$=' + proofLines[2] + '=\\text{R.H.S.}$'),
+      markingStep('3', '　　　$\\therefore\\ ' + identity.left + '\\equiv ' + identity.right + '$ //', '(1A)')
     ];
   }
+  function q3ReferenceAngle(roots) {
+    var angle = q3AngleFromTex(roots[0]) % Math.PI;
+    if (angle > Math.PI / 2) angle = Math.PI - angle;
+    var candidates = [
+      { value: Math.PI / 6, tex: '\\frac{\\pi}{6}' },
+      { value: Math.PI / 4, tex: '\\frac{\\pi}{4}' },
+      { value: Math.PI / 3, tex: '\\frac{\\pi}{3}' }
+    ];
+    return candidates.reduce(function (best, candidate) {
+      return Math.abs(candidate.value - angle) < Math.abs(best.value - angle) ? candidate : best;
+    }).tex;
+  }
+  function q3BasicAngleNote(params, roots) {
+    var target = q3TargetTex(params.q3), fnMatch = target.match(/^\\(sin|cos|tan|cot)/),
+      fn = fnMatch ? '\\' + fnMatch[1] : '\\sin', angle = q3ReferenceAngle(roots),
+      values = {
+        '\\sin': { '\\frac{\\pi}{6}': '\\frac12', '\\frac{\\pi}{4}': '\\frac{\\sqrt2}{2}', '\\frac{\\pi}{3}': '\\frac{\\sqrt3}{2}' },
+        '\\cos': { '\\frac{\\pi}{6}': '\\frac{\\sqrt3}{2}', '\\frac{\\pi}{4}': '\\frac{\\sqrt2}{2}', '\\frac{\\pi}{3}': '\\frac12' },
+        '\\tan': { '\\frac{\\pi}{6}': '\\frac{\\sqrt3}{3}', '\\frac{\\pi}{4}': '1', '\\frac{\\pi}{3}': '\\sqrt3' },
+        '\\cot': { '\\frac{\\pi}{6}': '\\sqrt3', '\\frac{\\pi}{4}': '1', '\\frac{\\pi}{3}': '\\frac{\\sqrt3}{3}' }
+      };
+    return 'Basic angle: $' + fn + '\\alpha=' + values[fn][angle] + ',\\quad \\alpha=' + angle + '$';
+  }
   function q3Solve(params) {
-    if (typeof params.q3.identity === 'number') {
-      var identityIndex = params.q3.identity, identity = Q3_IDENTITY_TEXT[identityIndex];
-      var generatedRoots = q3RootsFor(params.q3), rhs = q3RhsFor(params.q3),
-        equationFromProof = identity.right + '=' + rhs, targetEquation = q3TargetTex(params.q3);
-      var validRoots = generatedRoots.filter(function (root) {
+    var identityIndex = q3IdentityIndex(params.q3), identity = Q3_IDENTITY_TEXT[identityIndex],
+      candidateRoots = q3RootsFor(params.q3), validRoots = candidateRoots.filter(function (root) {
         return q3DomainValid(identityIndex, q3AngleFromTex(root));
-      });
-      var restrictions = [
-        '$\\sin x\\ne0$ and $1-\\cos x\\ne0$',
-        '$\\sin x\\ne0$ and $1+\\cos x\\ne0$',
-        '$\\cos x\\ne0$ and $1-\\sin x\\ne0$',
-        '$\\cos x\\ne0$ and $1+\\sin x\\ne0$',
+      }), rejectedRoots = candidateRoots.filter(function (root) { return validRoots.indexOf(root) < 0; }),
+      rhs = q3RhsFor(params.q3), restrictions = [
+        '$\\sin x\\ne0$ and $1-\\cos x\\ne0$', '$\\sin x\\ne0$ and $1+\\cos x\\ne0$',
+        '$\\cos x\\ne0$ and $1-\\sin x\\ne0$', '$\\cos x\\ne0$ and $1+\\sin x\\ne0$',
         '$\\cos x\\ne0$', '$\\sin x\\ne0$', '$\\sin x\\ne0$ and $\\cos x\\ne0$',
         '$\\sin x\\ne0$ and $\\cos x\\ne0$'
       ][identityIndex];
-      var rejectedRoots = generatedRoots.filter(function (root) { return validRoots.indexOf(root) < 0; });
-      var domainText = 'The original expression requires ' + restrictions + '. ' +
-        (rejectedRoots.length ? 'Reject $' + rejectedRoots.join('\\;\\text{and}\\;') + '$ because they violate these restrictions. ' :
-          'Both candidate angles satisfy these restrictions. ') + 'Therefore, $x=' + validRoots.join('\\;\\text{or}\\;') + '$.';
-      return [
-        { question: '3', text: '3(b) From (a), $' + equationFromProof + '$' +
-          (equationFromProof === targetEquation ? '.' : '; hence, $' + targetEquation + '$.'), mark: '(1M)' },
-        { question: '3', text: '      The candidate angles in $0\\leq x<2\\pi$ are $' + generatedRoots.join('\\;\\text{or}\\;') + '$.', mark: '(1M)' },
-        { question: '3', text: '      ' + domainText, mark: '(1A)' }
-      ];
+    var restrictionText = restrictions.replace(/\$/g, '').replace(/ and /g, ',\\quad ');
+    var steps = [
+      markingStep('3', '3(b)　$' + identity.left + '=' + rhs + '$'),
+      markingStep('3', '　　　$' + identity.right + '=' + rhs + '$', '(1M)', '(a) result')
+    ];
+    if (q3TargetTex(params.q3) !== identity.right + '=' + rhs) {
+      steps.push(markingStep('3', '　　　$' + q3TargetTex(params.q3) + '$'));
     }
-    var roots = Q3_ROOTS[params.q3.value];
-    var right = q3Rhs(params.q3.value);
-    return [
-      { question: '3', text: '3(b) From (a), $2\\operatorname{cosec} x=' + right + '$; hence, $\\sin x=' +
-        Q3_SIN_TEX[params.q3.value] + '$.', mark: '(1M)' },
-      { question: '3', text: '      The candidate angles in $0\\leq x<2\\pi$ are $' + roots.join('\\;\\text{or}\\;') + '$.', mark: '(1M)' },
-      { question: '3', text: '      All these angles are in the domain of the original expression. Therefore, $x=' + roots.join('\\;\\text{or}\\;') + '$.', mark: '(1A)' }
-    ];
+    steps.push(markingStep('3', q3BasicAngleNote(params, validRoots), '', '', { note: true }));
+    steps.push(
+      markingStep('3', '　　　$0\\leq x<2\\pi,\\quad x=' + candidateRoots.join('\\;\\text{or}\\;') + '$' +
+        (rejectedRoots.length ? ',\\quad ' + restrictionText : ''), '(1M)', 'solve the trigonometric equation'),
+      markingStep('3', '　　　$\\therefore\\ x=' + validRoots.join('\\;\\text{or}\\;') + '$ //', '(1A)')
+    );
+    return steps;
   }
-  function q4bProof(identity, generated) {
-    var additionLabel = generated ? 'Adding the two expressions gives ' : 'Adding the two equations gives ';
-    if (identity === 0) return [
-      { question: '4', text: '4(b) $\\sin(x+\\frac{\\pi}{3})=\\frac12\\sin x+\\frac{\\sqrt3}{2}\\cos x$,', mark: '(1M)' },
-      { question: '4', text: '$\\cos(x+\\frac{\\pi}{6})=\\frac{\\sqrt3}{2}\\cos x-\\frac12\\sin x$.', mark: '(1M)' },
-      { question: '4', text: '      ' + additionLabel + '$\\sqrt3\\cos x$. Hence, the identity is proved.', mark: '(1A)' }
+  function q4bProof(identityIndex) {
+    var identity = Q4B_TEXT[identityIndex], formulaLines = {
+      0: ['(\\sin x\\cos\\frac{\\pi}{3}+\\cos x\\sin\\frac{\\pi}{3})+(\\cos x\\cos\\frac{\\pi}{6}-\\sin x\\sin\\frac{\\pi}{6})',
+        '(\\frac12\\sin x+\\frac{\\sqrt3}{2}\\cos x)+(\\frac{\\sqrt3}{2}\\cos x-\\frac12\\sin x)', '\\sqrt3\\cos x'],
+      1: ['(\\cos x\\cos\\frac{\\pi}{3}+\\sin x\\sin\\frac{\\pi}{3})+(\\sin x\\cos\\frac{\\pi}{6}-\\cos x\\sin\\frac{\\pi}{6})',
+        '(\\frac12\\cos x+\\frac{\\sqrt3}{2}\\sin x)+(\\frac{\\sqrt3}{2}\\sin x-\\frac12\\cos x)', '\\sqrt3\\sin x'],
+      2: ['(\\sin x\\cos\\frac{\\pi}{6}+\\cos x\\sin\\frac{\\pi}{6})+(\\sin x\\cos\\frac{\\pi}{6}-\\cos x\\sin\\frac{\\pi}{6})',
+        '(\\frac{\\sqrt3}{2}\\sin x+\\frac12\\cos x)+(\\frac{\\sqrt3}{2}\\sin x-\\frac12\\cos x)', '\\sqrt3\\sin x'],
+      3: ['(\\cos x\\cos\\frac{\\pi}{3}-\\sin x\\sin\\frac{\\pi}{3})+(\\cos x\\cos\\frac{\\pi}{3}+\\sin x\\sin\\frac{\\pi}{3})',
+        '(\\frac12\\cos x-\\frac{\\sqrt3}{2}\\sin x)+(\\frac12\\cos x+\\frac{\\sqrt3}{2}\\sin x)', '\\cos x'],
+      4: ['(\\sin x\\cos y+\\cos x\\sin y)+(\\sin x\\cos y-\\cos x\\sin y)',
+        '2\\sin x\\cos y', '2\\sin x\\cos y'],
+      5: ['(\\cos x\\cos y+\\sin x\\sin y)-(\\cos x\\cos y-\\sin x\\sin y)',
+        '2\\sin x\\sin y', '2\\sin x\\sin y'],
+      6: ['(\\sin x\\cos y+\\cos x\\sin y)(\\sin x\\cos y-\\cos x\\sin y)',
+        '\\sin^2x\\cos^2y-\\cos^2x\\sin^2y', '\\sin^2x-\\sin^2y'],
+      7: ['(\\cos x\\cos y-\\sin x\\sin y)(\\cos x\\cos y+\\sin x\\sin y)',
+        '\\cos^2x\\cos^2y-\\sin^2x\\sin^2y', '\\cos^2x-\\sin^2y'],
+      8: ['\\frac{\\tan x+\\tan(\\frac{\\pi}{4})}{1-\\tan x\\tan(\\frac{\\pi}{4})}',
+        '\\frac{\\tan x+1}{1-\\tan x}', '\\frac{1+\\tan x}{1-\\tan x}'],
+      9: ['\\frac{\\sin x\\cos y+\\cos x\\sin y}{\\cos x\\cos y}',
+        '\\frac{\\sin x}{\\cos x}+\\frac{\\sin y}{\\cos y}', '\\tan x+\\tan y']
+    }[identityIndex];
+    var secondCriterion = identityIndex <= 3 ? 'exact value' :
+      identityIndex === 8 ? 'exact value' : identityIndex === 6 || identityIndex === 7 ?
+        'simplify products' : 'simplify';
+    var steps = [
+      markingStep('4', '4(b)　L.H.S. $=' + identity.left + '$'),
+      markingStep('4', '　　　$=' + formulaLines[0] + '$', '(1M)', 'formula')
     ];
-    if (identity === 1) return [
-      { question: '4', text: '4(b) $\\cos(x-\\frac{\\pi}{3})=\\frac12\\cos x+\\frac{\\sqrt3}{2}\\sin x$,', mark: '(1M)' },
-      { question: '4', text: '$\\sin(x-\\frac{\\pi}{6})=\\frac{\\sqrt3}{2}\\sin x-\\frac12\\cos x$.', mark: '(1M)' },
-      { question: '4', text: '      ' + additionLabel + '$\\sqrt3\\sin x$. Hence, the identity is proved.', mark: '(1A)' }
-    ];
-    if (identity === 2) return [
-      { question: '4', text: '4(b) $\\sin(x+\\frac{\\pi}{6})=\\frac{\\sqrt3}{2}\\sin x+\\frac12\\cos x$,', mark: '(1M)' },
-      { question: '4', text: '$\\sin(x-\\frac{\\pi}{6})=\\frac{\\sqrt3}{2}\\sin x-\\frac12\\cos x$.', mark: '(1M)' },
-      { question: '4', text: '      ' + additionLabel + '$\\sqrt3\\sin x$. Hence, the identity is proved.', mark: '(1A)' }
-    ];
-    if (identity === 3) return [
-      { question: '4', text: '4(b) $\\cos(x+\\frac{\\pi}{3})=\\frac12\\cos x-\\frac{\\sqrt3}{2}\\sin x$,', mark: '(1M)' },
-      { question: '4', text: '$\\cos(x-\\frac{\\pi}{3})=\\frac12\\cos x+\\frac{\\sqrt3}{2}\\sin x$.', mark: '(1M)' },
-      { question: '4', text: '      ' + additionLabel + '$\\cos x$. Hence, the identity is proved.', mark: '(1A)' }
-    ];
-    var lines = {
-      4: [
-        '$\\sin(x+y)=\\sin x\\cos y+\\cos x\\sin y$, $\\sin(x-y)=\\sin x\\cos y-\\cos x\\sin y$.',
-        'Adding gives $2\\sin x\\cos y$.',
-        'Hence, $\\sin(x+y)+\\sin(x-y)\\equiv2\\sin x\\cos y$.'
-      ],
-      5: [
-        '$\\cos(x-y)=\\cos x\\cos y+\\sin x\\sin y$, $\\cos(x+y)=\\cos x\\cos y-\\sin x\\sin y$.',
-        'Subtracting gives $2\\sin x\\sin y$.',
-        'Hence, $\\cos(x-y)-\\cos(x+y)\\equiv2\\sin x\\sin y$.'
-      ],
-      6: [
-        'Expand as $(\\sin x\\cos y+\\cos x\\sin y)(\\sin x\\cos y-\\cos x\\sin y)$.',
-        'This is $\\sin^2x\\cos^2y-\\cos^2x\\sin^2y=\\sin^2x-\\sin^2y$.',
-        'Hence, $\\sin(x+y)\\sin(x-y)\\equiv\\sin^2x-\\sin^2y$.'
-      ],
-      7: [
-        'Expand as $(\\cos x\\cos y-\\sin x\\sin y)(\\cos x\\cos y+\\sin x\\sin y)$.',
-        'This is $\\cos^2x\\cos^2y-\\sin^2x\\sin^2y=\\cos^2x-\\sin^2y$.',
-        'Hence, $\\cos(x+y)\\cos(x-y)\\equiv\\cos^2x-\\sin^2y$.'
-      ],
-      8: [
-        'By the tangent addition formula, $\\tan(x+\\frac{\\pi}{4})=\\frac{\\tan x+1}{1-\\tan x\\cdot1}$.',
-        'Simplifying the numerator gives $\\frac{1+\\tan x}{1-\\tan x}$.',
-        'Hence, the stated identity is proved.'
-      ],
-      9: [
-        'Use $\\sin(x+y)=\\sin x\\cos y+\\cos x\\sin y$.',
-        '$\\frac{\\sin x\\cos y+\\cos x\\sin y}{\\cos x\\cos y}=\\tan x+\\tan y$.',
-        'Hence, the stated identity is proved.'
-      ]
-    }[identity];
-    return [
-      { question: '4', text: '4(b) ' + lines[0], mark: '(1M)' },
-      { question: '4', text: '      ' + lines[1], mark: '(1M)' },
-      { question: '4', text: '      ' + lines[2], mark: '(1A)' }
-    ];
+    if (identityIndex >= 4 && identityIndex !== 8) {
+      var simplified = formulaLines[1] + (formulaLines[1] === formulaLines[2] ? '' : '=' + formulaLines[2]);
+      steps.push(markingStep('4', '　　　$=' + simplified + '=\\text{R.H.S.}$', '(1M)', secondCriterion));
+    } else {
+      steps.push(markingStep('4', '　　　$=' + formulaLines[1] + '$', '(1M)', secondCriterion));
+      steps.push(markingStep('4', '　　　$=' + formulaLines[2] + '=\\text{R.H.S.}$'));
+    }
+    steps.push(markingStep('4', '　　　$\\therefore\\ ' + identity.left + '\\equiv ' + identity.right + '$ //', '(1A)'));
+    return steps;
   }
   function q4aProofSteps(params) {
-    var type = q4aType(params);
-    if (type === 'exact-angle' && params.fn === 'sin' && params.angle === 1) return [
-      { question: '4', text: '4(a) Using a compound-angle formula, expand $\\sin\\left(\\frac{\\pi}{12}\\right)$.', mark: '(1M)' },
-      { question: '4', text: '      Substitute $\\sin\\frac{\\pi}{4}=\\cos\\frac{\\pi}{4}=\\frac{\\sqrt2}{2}$, $\\sin\\frac{\\pi}{6}=\\frac12$ and $\\cos\\frac{\\pi}{6}=\\frac{\\sqrt3}{2}$, and simplify to $\\frac{\\sqrt{6}-\\sqrt{2}}{4}$.', mark: '(1M)(1A)' }
-    ];
-    var fn = q4aFunction(params), fnTex = q4aFnTex(fn), addition, firstDegrees, secondDegrees,
-      firstLabel, secondLabel, targetDegrees, expression, expanded, substituted;
-    if (type === 'exact-angle') {
-      var parts = q4aExactParts(params.angle);
-      addition = parts.addition;
-      firstDegrees = parts.firstDegrees;
-      secondDegrees = parts.secondDegrees;
-      firstLabel = parts.firstLabel;
-      secondLabel = parts.secondLabel;
-      targetDegrees = params.angle * 15;
-      expanded = q4aCompoundExpression(fn, firstLabel, secondLabel, addition);
-      substituted = q4aExpandedSubstitution(fn, firstDegrees, secondDegrees, addition);
-      expression = fnTex + '\\left(' + pi12(params.angle) + '\\right)';
+    var type = q4aType(params), fn = q4aFunction(params), parts = type === 'exact-angle' ?
+      q4aExactParts(params.angle) : { firstDegrees: params.firstDegrees, secondDegrees: params.secondDegrees,
+        addition: q4aIsAddition(params), firstLabel: params.firstDegrees + '^\\circ', secondLabel: params.secondDegrees + '^\\circ' },
+      target = type === 'exact-angle' ? q4aFnTex(fn) + '\\left(' + pi12(params.angle) + '\\right)' :
+        q4aTargetExpression(fn, q4aCombinedDegrees(params)),
+      compound = q4aCompoundExpression(fn, parts.firstLabel, parts.secondLabel, parts.addition),
+      substituted = type === 'exact-angle' ? q4aExpandedSubstitution(fn, parts.firstDegrees,
+        parts.secondDegrees, parts.addition) : q4aExpression(params);
+    if (type !== 'exact-angle') {
+      var reverseCompoundAngle = q4aFnTex(fn) + '\\left(' + parts.firstDegrees + '^\\circ' +
+        (parts.addition ? '+' : '-') + parts.secondDegrees + '^\\circ\\right)';
       return [
-        { question: '4', text: '4(a) $' + expression + '=' + expanded.slice(expanded.indexOf('=') + 1) + '$.', mark: '(1M)' },
-        { question: '4', text: '      $=' + substituted + '=' + q4aValue(params) + '$.', mark: '(1M)(1A)' }
+        markingStep('4', '4(a)　$' + q4aExpression(params) + '=' + reverseCompoundAngle + '$', '(1M)', 'formula'),
+        markingStep('4', '　　　$=' + q4aTargetExpression(fn, q4aCombinedDegrees(params)) + '$', '(1M)', 'compound angle'),
+        markingStep('4', '　　　$=' + q4aValue(params) + '$ //', '(1A)')
       ];
     }
-    addition = q4aIsAddition(params);
-    firstDegrees = params.firstDegrees;
-    secondDegrees = params.secondDegrees;
-    firstLabel = firstDegrees + '^\\circ';
-    secondLabel = secondDegrees + '^\\circ';
-    targetDegrees = q4aCombinedDegrees(params);
-    expression = q4aExpression(params);
-    var targetExpression = q4aTargetExpression(fn, targetDegrees);
+    var exactTarget = q4aFnTex(fn) + '\\left(' + pi12(params.angle) + '\\right)',
+      exactCompound = q4aFnTex(fn) + '\\left(' + parts.firstLabel +
+        (parts.addition ? '+' : '-') + parts.secondLabel + '\\right)';
     if (fn === 'tan') {
-      var compoundTarget = fnTex + '\\left(' + firstLabel + (addition ? '+' : '-') + secondLabel + '\\right)';
+      var tangentSimplification = {
+        1: ['\\frac{\\sqrt3-1}{\\sqrt3+1}', '\\frac{(\\sqrt3-1)^2}{2}'],
+        5: ['\\frac{\\sqrt3+1}{\\sqrt3-1}', '\\frac{(\\sqrt3+1)^2}{2}'],
+        7: ['-\\frac{\\sqrt3+1}{\\sqrt3-1}', '-\\frac{(\\sqrt3+1)^2}{2}'],
+        11: ['\\frac{1-\\sqrt3}{\\sqrt3+1}', '-\\frac{(\\sqrt3-1)^2}{2}']
+      }[params.angle];
       return [
-        { question: '4', text: '4(a) $' + expression + '=' + compoundTarget + '=' + targetExpression + '$.', mark: '(1M)' },
-        { question: '4', text: '      $' + targetExpression + '=' + q4aValue(params) + '$.', mark: '(1M)(1A)' }
+        markingStep('4', '4(a)　$' + exactTarget + '=' + exactCompound + '$'),
+        markingStep('4', '　　　$=' + compound.split('=')[1] + '$', '(1M)', 'formula'),
+        markingStep('4', '　　　$=' + substituted + '$', '(1M)', 'exact value'),
+        markingStep('4', '　　　$=' + tangentSimplification[0] + '=' + tangentSimplification[1] + '$'),
+        markingStep('4', '　　　$= ' + q4aValue(params) + '$ //', '(1A)')
       ];
     }
     return [
-      { question: '4', text: '4(a) $' + expression + '=' + fnTex + '\\left(' + firstLabel +
-        (addition ? '+' : '-') + secondLabel + '\\right)=' + targetExpression + '$.', mark: '(1M)' },
-      { question: '4', text: '      $' + targetExpression + '=' + q4aValue(params) + '$.', mark: '(1M)(1A)' }
+      markingStep('4', '4(a)　$' + exactTarget + '=' + exactCompound + '$'),
+      markingStep('4', '　　　$=' + compound.split('=')[1] + '$', '(1M)', 'formula'),
+      markingStep('4', '　　　$=' + substituted + '$', '(1M)', 'exact value'),
+      markingStep('4', '　　　$=' + q4aValue(params) + '$ //', '(1A)')
     ];
   }
   function q4aExpandedSubstitution(fn, firstDegrees, secondDegrees, addition) {
@@ -878,22 +891,8 @@
     return left + (rightIsNegative ? '-' : '+') + (rightNegative ? right.slice(1) : right);
   }
   function answerSteps(params) {
-    var theta = fraction(params.q1.p, params.q1.q);
-    var q1AreaText = String(q1Area(params.q1));
-    var q2 = params.q2, q3 = params.q3, q4a = params.q4a;
-    var roots = Q3_ROOTS[q3.value];
-    var steps = [
-      { question: '1', text: '1(a) Let $\\theta$ be the angle subtended at the centre. Perimeter $=2r+r\\theta$, so $' +
-        (2 * params.q1.radius + params.q1.radius * q1Theta(params.q1)) + '=2(' + params.q1.radius + ')+' + params.q1.radius + '\\theta$.', mark: '(1M)' },
-      { question: '1', text: '      $\\theta=' + theta + '\\,\\mathrm{rad}$.', mark: '(1A)' },
-      { question: '1', text: '1(b) Area of sector $=\\frac12r^2\\theta=\\frac12(' + params.q1.radius + ')^2(' + theta + ')=' + q1AreaText + '\\,\\mathrm{cm}^2$.', mark: '(1M)(1A)' },
-      { question: '2', text: '2(a) By Pythagoras\' theorem, the hypotenuse is $' + q2.hypotenuse + '$. Since $\\theta$ lies in Quadrant ' + q2.quadrant + ', ', mark: '(1M)' },
-      { question: '2', text: '      $\\sec\\theta=' + q2Sec(q2) + '$.', mark: '(1A)' },
-      { question: '2', text: '2(b) Similarly, $\\operatorname{cosec}\\theta=' + q2Cosec(q2) + '$.', mark: '(1M)(1A)' }
-    ].concat(q3Proof(params), q3Solve(params));
-    steps = q1ProofSteps(params).concat(q2ProofSteps(params), q3Proof(params), q3Solve(params));
-    steps = steps.concat(q4aProofSteps(params.q4a), q4bProof(params.q4b.identity, !!params.variationTypes));
-    return steps;
+    return q1ProofSteps(params).concat(q2ProofSteps(params), q3Proof(params), q3Solve(params),
+      q4aProofSteps(params.q4a), q4bProof(params.q4b.identity));
   }
   function pagesFor(params, questions) {
     function blankCmForMarks(marks) {
@@ -1111,8 +1110,18 @@
       answers: answers, answerSteps: steps, marks: Object.assign({}, MARKS), marking: MARKING,
       paperPages: pages,
       answerPages: [
-        { withStudentInfo: false, blocks: [{ kind: 'answerHeading', text: 'M = method mark; A = accuracy mark.' }].concat(firstSteps.map(function (step) { return { kind: 'answerStep', text: step.text, mark: step.mark }; })) },
-        { withStudentInfo: false, blocks: secondSteps.map(function (step) { return { kind: 'answerStep', text: step.text, mark: step.mark }; }).concat([{ kind: 'answerHeading', text: 'Total: 20 marks = 12M + 8A.' }]) }
+        { withStudentInfo: false, blocks: [{ kind: 'answerHeading', text: 'M = method mark; A = accuracy mark.' }].concat(firstSteps.map(function (step) {
+          var block = { kind: 'answerStep', text: step.text, mark: step.mark, markLabel: step.markLabel };
+          if (step.check) block.check = true;
+          if (step.note) block.note = true;
+          return block;
+        })) },
+        { withStudentInfo: false, blocks: secondSteps.map(function (step) {
+          var block = { kind: 'answerStep', text: step.text, mark: step.mark, markLabel: step.markLabel };
+          if (step.check) block.check = true;
+          if (step.note) block.note = true;
+          return block;
+        }).concat([{ kind: 'answerHeading', text: 'Total: 20 marks = 12M + 8A.' }]) }
       ],
       pageCount: 2, academicYear: '2026-27 2nd term'
     };

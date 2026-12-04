@@ -1195,11 +1195,15 @@
       return heading;
     }
     if (block.kind === 'answerStep') {
-      var answer = textElement('div', 'answer-step');
+      var detailedMark = Boolean(block.markLabel);
+      var answerClass = 'answer-step' + (detailedMark ? ' answer-step--detailed' : '') +
+        (block.check ? ' answer-step--check' : '') + (block.note ? ' answer-step--note' : '');
+      var answer = textElement('div', answerClass);
       var answerBody = textElement('div', 'answer-body');
       appendPlainOrMath(answerBody, block.text || '');
       answer.appendChild(answerBody);
-      answer.appendChild(textElement('div', 'answer-mark', block.mark || ''));
+      answer.appendChild(textElement('div', 'answer-mark' + (detailedMark ? ' answer-mark--detailed' : ''),
+        block.markLabel || block.mark || ''));
       return answer;
     }
     return document.createTextNode('');
