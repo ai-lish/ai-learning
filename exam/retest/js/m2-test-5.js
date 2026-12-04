@@ -693,9 +693,9 @@
           '\\frac{1-\\sin^2x}{\\sin x\\cos x}=\\frac{\\cos^2x}{\\sin x\\cos x}', '\\cot x']
       ][identityIndex];
       return [
-        { text: '3(a) $' + Q3_IDENTITY_TEXT[identityIndex].left + '=' + proofLines[0] + '$', mark: '(1M)' },
-        { text: '      $=' + proofLines[1] + '$', mark: '(1M)' },
-        { text: '      $=' + proofLines[2] + '$. Hence, the identity is proved.', mark: '(1A)' }
+        { question: '3', text: '3(a) $' + Q3_IDENTITY_TEXT[identityIndex].left + '=' + proofLines[0] + '$', mark: '(1M)' },
+        { question: '3', text: '      $=' + proofLines[1] + '$', mark: '(1M)' },
+        { question: '3', text: '      $=' + proofLines[2] + '$. Hence, the identity is proved.', mark: '(1A)' }
       ];
     }
     var form = params.q3.identity === 'minus' ?
@@ -707,9 +707,9 @@
     var numerator = params.q3.identity === 'minus' ? '2(1-\\cos x)' : '2(1+\\cos x)';
     var denominator = params.q3.identity === 'minus' ? '\\sin x(1-\\cos x)' : '\\sin x(1+\\cos x)';
     return [
-      { text: '3(a) $' + form + '=' + middle + '$', mark: '(1M)' },
-      { text: '      $=\\frac{' + numerator + '}{' + denominator + '}=\\frac{2}{\\sin x}$', mark: '(1M)' },
-      { text: '      $=2\\operatorname{cosec} x$. Hence, the identity is proved.', mark: '(1A)' }
+      { question: '3', text: '3(a) $' + form + '=' + middle + '$', mark: '(1M)' },
+      { question: '3', text: '      $=\\frac{' + numerator + '}{' + denominator + '}=\\frac{2}{\\sin x}$', mark: '(1M)' },
+      { question: '3', text: '      $=2\\operatorname{cosec} x$. Hence, the identity is proved.', mark: '(1A)' }
     ];
   }
   function q3Solve(params) {
@@ -733,42 +733,42 @@
         (rejectedRoots.length ? 'Reject $' + rejectedRoots.join('\\;\\text{and}\\;') + '$ because they violate these restrictions. ' :
           'Both candidate angles satisfy these restrictions. ') + 'Therefore, $x=' + validRoots.join('\\;\\text{or}\\;') + '$.';
       return [
-        { text: '3(b) From (a), $' + equationFromProof + '$' +
+        { question: '3', text: '3(b) From (a), $' + equationFromProof + '$' +
           (equationFromProof === targetEquation ? '.' : '; hence, $' + targetEquation + '$.'), mark: '(1M)' },
-        { text: '      The candidate angles in $0\\leq x<2\\pi$ are $' + generatedRoots.join('\\;\\text{or}\\;') + '$.', mark: '(1M)' },
-        { text: '      ' + domainText, mark: '(1A)' }
+        { question: '3', text: '      The candidate angles in $0\\leq x<2\\pi$ are $' + generatedRoots.join('\\;\\text{or}\\;') + '$.', mark: '(1M)' },
+        { question: '3', text: '      ' + domainText, mark: '(1A)' }
       ];
     }
     var roots = Q3_ROOTS[params.q3.value];
     var right = q3Rhs(params.q3.value);
     return [
-      { text: '3(b) From (a), $2\\operatorname{cosec} x=' + right + '$; hence, $\\sin x=' +
+      { question: '3', text: '3(b) From (a), $2\\operatorname{cosec} x=' + right + '$; hence, $\\sin x=' +
         Q3_SIN_TEX[params.q3.value] + '$.', mark: '(1M)' },
-      { text: '      The candidate angles in $0\\leq x<2\\pi$ are $' + roots.join('\\;\\text{or}\\;') + '$.', mark: '(1M)' },
-      { text: '      All these angles are in the domain of the original expression. Therefore, $x=' + roots.join('\\;\\text{or}\\;') + '$.', mark: '(1A)' }
+      { question: '3', text: '      The candidate angles in $0\\leq x<2\\pi$ are $' + roots.join('\\;\\text{or}\\;') + '$.', mark: '(1M)' },
+      { question: '3', text: '      All these angles are in the domain of the original expression. Therefore, $x=' + roots.join('\\;\\text{or}\\;') + '$.', mark: '(1A)' }
     ];
   }
   function q4bProof(identity, generated) {
     var additionLabel = generated ? 'Adding the two expressions gives ' : 'Adding the two equations gives ';
     if (identity === 0) return [
-      { text: '4(b) $\\sin(x+\\frac{\\pi}{3})=\\frac12\\sin x+\\frac{\\sqrt3}{2}\\cos x$,', mark: '(1M)' },
-      { text: '$\\cos(x+\\frac{\\pi}{6})=\\frac{\\sqrt3}{2}\\cos x-\\frac12\\sin x$.', mark: '(1M)' },
-      { text: '      ' + additionLabel + '$\\sqrt3\\cos x$. Hence, the identity is proved.', mark: '(1A)' }
+      { question: '4', text: '4(b) $\\sin(x+\\frac{\\pi}{3})=\\frac12\\sin x+\\frac{\\sqrt3}{2}\\cos x$,', mark: '(1M)' },
+      { question: '4', text: '$\\cos(x+\\frac{\\pi}{6})=\\frac{\\sqrt3}{2}\\cos x-\\frac12\\sin x$.', mark: '(1M)' },
+      { question: '4', text: '      ' + additionLabel + '$\\sqrt3\\cos x$. Hence, the identity is proved.', mark: '(1A)' }
     ];
     if (identity === 1) return [
-      { text: '4(b) $\\cos(x-\\frac{\\pi}{3})=\\frac12\\cos x+\\frac{\\sqrt3}{2}\\sin x$,', mark: '(1M)' },
-      { text: '$\\sin(x-\\frac{\\pi}{6})=\\frac{\\sqrt3}{2}\\sin x-\\frac12\\cos x$.', mark: '(1M)' },
-      { text: '      ' + additionLabel + '$\\sqrt3\\sin x$. Hence, the identity is proved.', mark: '(1A)' }
+      { question: '4', text: '4(b) $\\cos(x-\\frac{\\pi}{3})=\\frac12\\cos x+\\frac{\\sqrt3}{2}\\sin x$,', mark: '(1M)' },
+      { question: '4', text: '$\\sin(x-\\frac{\\pi}{6})=\\frac{\\sqrt3}{2}\\sin x-\\frac12\\cos x$.', mark: '(1M)' },
+      { question: '4', text: '      ' + additionLabel + '$\\sqrt3\\sin x$. Hence, the identity is proved.', mark: '(1A)' }
     ];
     if (identity === 2) return [
-      { text: '4(b) $\\sin(x+\\frac{\\pi}{6})=\\frac{\\sqrt3}{2}\\sin x+\\frac12\\cos x$,', mark: '(1M)' },
-      { text: '$\\sin(x-\\frac{\\pi}{6})=\\frac{\\sqrt3}{2}\\sin x-\\frac12\\cos x$.', mark: '(1M)' },
-      { text: '      ' + additionLabel + '$\\sqrt3\\sin x$. Hence, the identity is proved.', mark: '(1A)' }
+      { question: '4', text: '4(b) $\\sin(x+\\frac{\\pi}{6})=\\frac{\\sqrt3}{2}\\sin x+\\frac12\\cos x$,', mark: '(1M)' },
+      { question: '4', text: '$\\sin(x-\\frac{\\pi}{6})=\\frac{\\sqrt3}{2}\\sin x-\\frac12\\cos x$.', mark: '(1M)' },
+      { question: '4', text: '      ' + additionLabel + '$\\sqrt3\\sin x$. Hence, the identity is proved.', mark: '(1A)' }
     ];
     if (identity === 3) return [
-      { text: '4(b) $\\cos(x+\\frac{\\pi}{3})=\\frac12\\cos x-\\frac{\\sqrt3}{2}\\sin x$,', mark: '(1M)' },
-      { text: '$\\cos(x-\\frac{\\pi}{3})=\\frac12\\cos x+\\frac{\\sqrt3}{2}\\sin x$.', mark: '(1M)' },
-      { text: '      ' + additionLabel + '$\\cos x$. Hence, the identity is proved.', mark: '(1A)' }
+      { question: '4', text: '4(b) $\\cos(x+\\frac{\\pi}{3})=\\frac12\\cos x-\\frac{\\sqrt3}{2}\\sin x$,', mark: '(1M)' },
+      { question: '4', text: '$\\cos(x-\\frac{\\pi}{3})=\\frac12\\cos x+\\frac{\\sqrt3}{2}\\sin x$.', mark: '(1M)' },
+      { question: '4', text: '      ' + additionLabel + '$\\cos x$. Hence, the identity is proved.', mark: '(1A)' }
     ];
     var lines = {
       4: [
@@ -803,9 +803,9 @@
       ]
     }[identity];
     return [
-      { text: '4(b) ' + lines[0], mark: '(1M)' },
-      { text: '      ' + lines[1], mark: '(1M)' },
-      { text: '      ' + lines[2], mark: '(1A)' }
+      { question: '4', text: '4(b) ' + lines[0], mark: '(1M)' },
+      { question: '4', text: '      ' + lines[1], mark: '(1M)' },
+      { question: '4', text: '      ' + lines[2], mark: '(1A)' }
     ];
   }
   function q4aProofSteps(params) {
