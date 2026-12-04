@@ -180,21 +180,35 @@
     var denominatorSum = c[1] + c[2];
     var dProduct = d[1] * d[2];
     var eDifference = e[1] - e[2];
-    return [
-      { part: 'a', math: questions.a + '=' + a[0] + '+' + (-a[1]), mark: '(1M)' },
-      { part: 'a', math: '=' + answers.a, mark: '(1A)' },
-      { part: 'b', math: questions.b + '=' + signedB + '\\times' + signedC, mark: '(1M)' },
-      { part: 'b', math: '=' + answers.b, mark: '(1A)' },
-      { part: 'c', math: questions.c + '=\\frac{' + fmtSigned(c[0]) + '}{' + c[1] + '+' + c[2] + '}', mark: '(1M)' },
-      { part: 'c', math: '=\\frac{' + fmtSigned(c[0]) + '}{' + fmtSigned(denominatorSum) + '}', mark: '(1M)' },
-      { part: 'c', math: '=' + answers.c, mark: '(1A)' },
-      { part: 'd', math: questions.d + '=' + fmtSigned(d[0]) + '+' + fmtSigned(dProduct), mark: '(1M)' },
-      { part: 'd', math: '=' + d[0] + '-' + Math.abs(dProduct), mark: '(1M)' },
-      { part: 'd', math: '=' + answers.d, mark: '(1A)' },
-      { part: 'e', math: questions.e + '=' + e[0] + '\\div(' + e[1] + '-' + e[2] + ')', mark: '(1M)' },
-      { part: 'e', math: '=' + e[0] + '\\div' + fmtSigned(eDifference), mark: '(1M)' },
-      { part: 'e', math: '=' + answers.e, mark: '(1A)' }
+    function step(part, math, mark, criterion) {
+      var result = { part: part, math: math, mark: mark || '' };
+      var match = String(mark || '').match(/\((\d+)([MA])\)/);
+      if (match) result.markLabel = '— ' + match[1] + match[2] +
+        (match[2] === 'M' && criterion ? ': ' + criterion : '');
+      return result;
+    }
+    var steps = [
+      step('a', questions.a + '=' + a[0] + '+' + (-a[1]), '(1M)', 'remove brackets'),
+      step('a', '=' + answers.a + ' \\text{//}', '(1A)'),
+      step('b', questions.b + '=' + signedB + '\\times' + signedC, '(1M)', 'division'),
+      step('b', '=' + answers.b + ' \\text{//}', '(1A)'),
+      step('c', questions.c + '=\\frac{' + fmtSigned(c[0]) + '}{' + c[1] + '+' + c[2] + '}', '(1M)', 'add denominators'),
+      step('c', '=\\frac{' + fmtSigned(c[0]) + '}{' + fmtSigned(denominatorSum) + '}', '(1M)', 'simplify denominator'),
+      step('c', '=' + answers.c + ' \\text{//}', '(1A)'),
+      step('d', questions.d + '=' + fmtSigned(d[0]) + '+' + fmtSigned(dProduct), '(1M)', 'multiplication'),
+      step('d', '=' + d[0] + '-' + Math.abs(dProduct), '(1M)', 'signed addition'),
+      step('d', '=' + answers.d + ' \\text{//}', '(1A)'),
+      step('e', questions.e + '=' + e[0] + '\\div(' + e[1] + '-' + e[2] + ')', '(1M)', 'evaluate brackets'),
+      step('e', '=' + e[0] + '\\div' + fmtSigned(eDifference), '(1M)', 'division'),
+      step('e', '=' + answers.e + ' \\text{//}', '(1A)')
     ];
+    var seenParts = Object.create(null);
+    steps.forEach(function (item) {
+      item.partLabel = !seenParts[item.part];
+      seenParts[item.part] = true;
+      item.text = (item.partLabel ? '(' + item.part + ')　$' : '　　　$') + item.math + '$';
+    });
+    return steps;
   }
 
   function generate(versionInput) {
@@ -232,7 +246,7 @@
         ]
       }],
       answerPages: [{ blocks: steps.map(function (step) {
-        return { kind: 'answerStep', text: '(' + step.part + ')　$' + step.math + '$', mark: step.mark };
+        return { kind: 'answerStep', text: step.text, mark: step.mark, markLabel: step.markLabel || '' };
       }) }],
       pageCount: 1,
       academicYear: ''

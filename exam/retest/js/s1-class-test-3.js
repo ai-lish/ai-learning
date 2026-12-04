@@ -354,38 +354,56 @@
 
   function answerSteps(params, answers) {
     var result = [];
-    function add(question, text, mark) { result.push({ question: String(question), text: text, mark: mark || '' }); }
+    function add(question, text, mark, criterion, options) {
+      var step = { question: String(question), text: text, mark: mark || '' };
+      var match = String(mark || '').match(/\(?([0-9]+)([MA])\)?/);
+      if (match) step.markLabel = '— ' + match[1] + match[2] +
+        (match[2] === 'M' && criterion ? ': ' + criterion : '');
+      if (options && options.check) step.check = true;
+      if (options && options.note) step.note = true;
+      result.push(step);
+    }
     params.mc.forEach(function (row, index) {
-      add(index + 1, 'Q' + (index + 1) + '　' + row[2] + '（' + correctOption(row) + '）', '1A');
+      add(index + 1, (index + 1) + '. ' + row[2] + ' //', '1A');
     });
     var q5 = params.q5; var q5Reduced = q5Simplified(q5);
-    add('5a', '5(a)　$' + q5Expression(q5) + '=' + term(q5Reduced.coefficient, q5.variable) +
-      signedEquationConstant(q5Reduced.constant) + '$', '1M');
-    add('5a', '$' + q5Reduced.text + '$', '1A');
-    add('5b', '5(b)　原式$=' + q5Reduced.text + '$，' + q5.variable + '$=' + q5.value + '$', '1M');
-    add('5b', '$' + q5Reduced.coefficient + '(' + q5.value + ')' + signedEquationConstant(q5Reduced.constant) + '=' + answers.q5b + '$', '');
-    add('5b', '$' + answers.q5b + '$', '1A');
+    var q5VariableTerms = term(q5.p, q5.variable) + (q5.operation === '+' ? '+' : '−') + q5.q + q5.variable;
+    var q5ConstantTerms = signedEquationConstant(q5.constant1) + signedEquationConstant(q5.constant2);
+    add('5a', '5(a)　$' + q5Expression(q5) + '=' + q5VariableTerms + q5ConstantTerms + '$',
+      '1M', 'collect like terms');
+    add('5a', '　　　$=' + q5Reduced.text + '$ //', '1A');
+    var q5ValueText = q5.value < 0 ? '−' + Math.abs(q5.value) : String(q5.value);
+    add('5b', '5(b)　當 $' + q5.variable + '=' + q5ValueText + '$，$' +
+      q5Reduced.coefficient + '(' + q5ValueText + ')' + signedEquationConstant(q5Reduced.constant) + '$',
+      '1M', 'substitute');
+    add('5b', '　　　$=' + answers.q5b + '$ //', '1A');
     var q6 = params.q6;
-    add('6a', '6(a)　$C=' + answers.q6a + '$', '1A');
-    add('6b', '6(b)　$C=' + q6.price1 + '(' + q6.x + ')+' + q6.price2 + '$', '1M');
-    add('6b', '$C=' + answers.q6b + '$元', '1A');
+    add('6a', '6(a)　$C=' + answers.q6a + '$ //', '1A');
+    add('6b', '6(b)　$C=' + q6.price1 + '(' + q6.x + ')+' + q6.price2 + '$', '1M', 'substitute');
+    add('6b', '　　　∴ 總費用為 $C=' + answers.q6b + '$ 元 //', '1A');
     var q7 = params.q7;
-    add('7a', '7(a)　$T_4=' + q7.first + '+3\\times' + q7.difference + '=' + answers.q7a + '$', '1A');
-    add('7b', '7(b)　公差$=' + q7.difference + '$；$T_9=' + q7.first + '+8\\times' + q7.difference + '$', '1M');
-    add('7b', '$T_9=' + answers.q7b + '$', '1A');
+    add('7a', '7(a)　$T_4=' + q7.first + '+3\\times' + q7.difference + '=' + answers.q7a + '$ //', '1A');
+    add('7b', '7(b)　公差$=' + q7.difference + '$；$T_9=' + q7.first + '+8\\times' + q7.difference + '$',
+      '1M', 'nth-term formula');
+    add('7b', '　　　$T_9=' + answers.q7b + '$ //', '1A');
     var q8 = params.q8; var q8Coefficient = q8.p - q8.q;
-    add('8', '8　$' + q8Equation(q8) + '\\Rightarrow ' + q8Coefficient + 'x' + signedEquationConstant(q8.constant) + '=' + q8.rhs + '$', '1M');
-    add('8', '$' + q8Coefficient + 'x=' + (q8.rhs - q8.constant) + '$', '');
-    add('8', '$x=' + answers.q8 + '$', '1A');
+    add('8', '8　$' + q8Equation(q8).replace(/-/g, '−') + '$', '');
+    add('8', '　　　$' + q8Coefficient + 'x' + signedEquationConstant(q8.constant) + '=' + q8.rhs + '$',
+      '1M', 'collect like terms');
+    add('8', '　　　$' + q8Coefficient + 'x=' + (q8.rhs - q8.constant) + '$', '');
+    add('8', '　　　$x=' + answers.q8 + '$ //', '1A');
     var q9 = params.q9; var q9Coefficient = q9.p - q9.q;
-    add('9', '9　$' + q9Equation(q9) + '\\Rightarrow ' + q9Coefficient + 'x' + signedEquationConstant(q9.b) + '=' + q9.d + '$', '1M');
-    add('9', '$' + q9Coefficient + 'x=' + (q9.d - q9.b) + '$', '');
-    add('9', '$x=' + answers.q9 + '$', '1A');
+    add('9', '9　$' + q9Equation(q9).replace(/-/g, '−') + '$', '');
+    add('9', '　　　$' + q9Coefficient + 'x' + signedEquationConstant(q9.b) + '=' + q9.d + '$',
+      '1M', 'collect like terms');
+    add('9', '　　　$' + q9Coefficient + 'x=' + (q9.d - q9.b) + '$', '');
+    add('9', '　　　$x=' + answers.q9 + '$ //', '1A');
     var q10 = params.q10; var q10Coefficient = q10.p + q10.q;
-    var q10Expanded = q10.p + 'x' + signedEquationConstant(q10.p * q10.offset) + '=' + q10.rhs + '−' + q10.q + 'x';
-    add('10', '10　$' + q10Equation(q10) + '\\Rightarrow ' + q10Expanded + '$', '1M');
-    add('10', '$' + q10Coefficient + 'x=' + (q10.rhs - q10.p * q10.offset) + '$', '');
-    add('10', '$x=' + answers.q10 + '$', '1A');
+    add('10', '10　$' + q10Equation(q10).replace(/-/g, '−') + '$', '');
+    add('10', '　　　$' + q10.p + 'x' + signedEquationConstant(q10.p * q10.offset) + '=' +
+      q10.rhs + '−' + q10.q + 'x$', '1M', 'expand');
+    add('10', '　　　$' + q10Coefficient + 'x=' + (q10.rhs - q10.p * q10.offset) + '$', '');
+    add('10', '　　　$x=' + answers.q10 + '$ //', '1A');
     return result;
   }
 
@@ -440,7 +458,8 @@
     var secondBlocks = [{ kind: 'answerHeading', text: '乙部　解答題（續）' }];
     var partBHeadingAdded = false;
     steps.forEach(function (step) {
-      var block = { kind: 'answerStep', text: step.text, mark: step.mark };
+      var block = { kind: 'answerStep', text: step.text, mark: step.mark,
+        markLabel: step.markLabel || '', check: !!step.check, note: !!step.note };
       var questionNumber = Number.parseInt(step.question, 10);
       if (questionNumber <= 4) {
         firstBlocks.push(block);

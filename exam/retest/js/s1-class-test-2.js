@@ -129,7 +129,7 @@
     }
     return result;
   }
-  function signed(value) { return value < 0 ? String(value) : '+' + value; }
+  function signed(value) { return value < 0 ? '−' + Math.abs(value) : '+' + value; }
   function tex(value) { return '$' + value + '$'; }
   function choiceRow(question, entries, working, rng) {
     var ordered = shuffle(entries, rng);
@@ -341,26 +341,49 @@
 
   function answerSteps(params, answers) {
     var steps = [];
+    function add(question, text, mark, criterion, options) {
+      var result = { question: String(question), text: text, mark: mark || '' };
+      var match = String(mark || '').match(/\(?([0-9]+)([MA])\)?/);
+      if (match) result.markLabel = '— ' + match[1] + match[2] +
+        (match[2] === 'M' && criterion ? ': ' + criterion : '');
+      if (options && options.check) result.check = true;
+      if (options && options.note) result.note = true;
+      steps.push(result);
+    }
     params.mc.forEach(function (row, index) {
-      steps.push({ text: (index + 1) + '. ' + row[3] + '（' + row[2] + '）', mark: '(1A)' });
+      add(index + 1, (index + 1) + '. ' + row[2] + ' //', '(1A)');
     });
-    steps.push({ text: '6(a) ' + tex(params.q6a[0] + '=' + params.q6a[1]), mark: '(1A)' });
-    steps.push({ text: '6(b) ' + tex(params.q6b[0] + '=' + params.q6b[1]), mark: '(1M)(1A)' });
-    steps.push({ text: '6(c) ' + tex(params.q6c[0] + '=' + params.q6c[1] + '=' + params.q6c[2]), mark: '(1M)(1A)' });
+    add('6a', '6(a) ' + tex(params.q6a[0] + '=' + params.q6a[1]) + ' //', '(1A)');
+    var q6bTerms = params.q6b[0].match(/[+-]?\d+[A-Za-z]|[+-]?\d+/g) || [];
+    var q6bGrouped = q6bTerms.filter(function (part) { return /[A-Za-z]/.test(part); }).join('') +
+      q6bTerms.filter(function (part) { return !/[A-Za-z]/.test(part); }).join('');
+    add('6b', '6(b) ' + tex(params.q6b[0] + '=' + q6bGrouped), '(1M)', 'collect like terms');
+    add('6b', '　　 ' + tex('=' + params.q6b[1]) + ' //', '(1A)');
+    var q6c = params.q6c;
+    add('6c', '6(c) ' + tex(q6c[0] + '=' + q6c[1]), '(1M)', 'multiply coefficients');
+    add('6c', '　　 ' + tex('=' + q6c[2]) + ' //', '(1A)');
     var q8 = params.q8;
     var firstQ8 = q8.p * q8.a;
     var secondQ8 = q8.q * q8.b;
-    steps.push({ text: '8. ' + tex(q8.p + '(' + q8.a + ')+' + q8.q + '(' + q8.b + ')=' + firstQ8 + signed(secondQ8) + '=' + answers.q8), mark: '(1M)(1A)' });
-    steps.push({ text: '9(a) 首項 ' + tex('=' + answers.q9a), mark: '(1A)' });
-    steps.push({ text: '9(b) ' + tex('T_{5}=' + answers.q9b), mark: '(1A)' });
-    steps.push({ text: '9(c) ' + tex('T_{100}=' + params.q9.c + '+' + params.q9.d + '(100)=' + answers.q9c), mark: '(1M)(1A)' });
+    add('8', '8. 當 $a=' + signed(q8.a) + '$、$b=' + q8.b + '$，' +
+      tex(q8.p + '(' + signed(q8.a) + ')+' + q8.q + '(' + q8.b + ')=' + firstQ8 + signed(secondQ8)),
+      '(1M)', 'substitute');
+    add('8', '　　 ' + tex('=' + answers.q8) + ' //', '(1A)');
+    add('9a', '9(a) 首項 ' + tex('=' + answers.q9a) + ' //', '(1A)');
+    add('9b', '9(b) ' + tex('T_{5}=' + signed(params.q9.c) + '+' + params.q9.d + '(5)=' + answers.q9b) + ' //', '(1A)');
+    add('9c', '9(c) ' + tex('T_{100}=' + signed(params.q9.c) + '+' + params.q9.d + '(100)'), '(1M)', 'substitute n=100');
+    add('9c', '　　 ' + tex('=' + answers.q9c) + ' //', '(1A)');
     var q10 = params.q10;
     var total = q10.price * q10.x + q10.fee;
-    steps.push({ text: '10(a) ' + tex('C=' + q10.price + 'x+' + q10.fee), mark: '(1M)(1A)' });
-    steps.push({ text: '10(b) ' + tex('C=' + q10.price + '(' + q10.x + ')+' + q10.fee+'='+total) + ' 元', mark: '(1M)(1A)' });
-    steps.push({ text: '10(c) 找回金額 ' + tex('=' + q10.paid + '-(' + q10.price + 'x+' + q10.fee + ')') +
-      '（或 ' + tex((q10.paid - q10.fee) + '-' + q10.price + 'x') + '）', mark: '(1A)' });
-    steps.push({ text: '　　 ' + tex('x=' + q10.x) + ' 時，' + tex(q10.paid + '-(' + q10.price + '(' + q10.x + ')+' + q10.fee + ')=' + answers.q10cValue) + ' 元', mark: '(1A)' });
+    add('10a', '10(a) ' + tex('C=\\text{單價}\\times\\text{數量}+\\text{運費}'), '(1M)', 'total-cost formula');
+    add('10a', '　　 ' + tex('C=' + q10.price + 'x+' + q10.fee) + ' //', '(1A)');
+    add('10b', '10(b) 若 $x=' + q10.x + '$，' + tex('C=' + q10.price + '(' + q10.x + ')+' + q10.fee),
+      '(1M)', 'substitute');
+    add('10b', '　　 ' + tex('=' + total + '\\text{ 元}') + ' //', '(1A)');
+    add('10c', '10(c) 找回金額 ' + tex('=' + q10.paid + '-(' + q10.price + 'x+' + q10.fee + ')') +
+      '（或 ' + tex((q10.paid - q10.fee) + '-' + q10.price + 'x') + '） //', '(1A)');
+    add('10c', '　　 當 $x=' + q10.x + '$，' + tex(q10.paid + '-(' + q10.price + '(' + q10.x + ')+' + q10.fee + ')=' + answers.q10cValue) +
+      ' 元，∴ 找回 ' + answers.q10cValue + ' 元 //', '(1A)');
     return steps;
   }
 
@@ -424,7 +447,8 @@
     ];
     steps.forEach(function (step, index) {
       if (index === 5) blocks.push({ kind: 'answerHeading', text: '乙部　解答題（17 分）' });
-      blocks.push({ kind: 'answerStep', text: step.text, mark: step.mark });
+      blocks.push({ kind: 'answerStep', text: step.text, mark: step.mark,
+        markLabel: step.markLabel || '', check: !!step.check, note: !!step.note });
     });
     blocks.push({ kind: 'answerHeading', text: '總分核對：甲部 5 分；乙部 5＋2＋4＋6＝17 分；全卷 22 分。' });
     return [{ withStudentInfo: false, blocks: blocks }];
