@@ -1196,7 +1196,9 @@
     }
     if (block.kind === 'answerStep') {
       var detailedMark = Boolean(block.markLabel);
+      var fractionStep = /\\(?:frac|dfrac|tfrac)\b/.test(String(block.text || ''));
       var answerClass = 'answer-step' + (detailedMark ? ' answer-step--detailed' : '') +
+        (fractionStep ? ' answer-step--fraction' : '') +
         (block.check ? ' answer-step--check' : '') + (block.note ? ' answer-step--note' : '');
       var answer = textElement('div', answerClass);
       var answerBody = textElement('div', 'answer-body');
@@ -1366,6 +1368,9 @@
     var printablePages = isAnswer ? pages : combineGeneralAnswerSpaces(pages);
     return printablePages.map(function (page) {
       var section = textElement('section', 'print-page ' + (isAnswer ? 'answer-page' : 'exam-page'));
+      if (isAnswer && assessment && (assessment.id === 'm2-test-4' || assessment.id === 's4-ch1-test')) {
+        section.classList.add('answer-page--' + assessment.id);
+      }
       section.appendChild(renderPageHeader(page, assessment, result, isAnswer));
       (page.blocks || []).forEach(function (block) {
         section.appendChild(renderBlock(block, { language: paperLanguageFor(assessment) }));

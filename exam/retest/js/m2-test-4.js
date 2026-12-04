@@ -377,6 +377,12 @@
     };
   }
 
+  function markingStep(text, mark, criterion) {
+    var step = { text: text, mark: mark ? '(' + mark + ')' : '' };
+    if (mark) step.markLabel = '— ' + mark + (mark === '1M' && criterion ? ': ' + criterion : '');
+    return step;
+  }
+
   function markingSteps(parameters) {
     var q1 = parameters.q1, q2 = parameters.q2, q3 = parameters.q3;
     var q4 = parameters.q4, q5 = parameters.q5;
@@ -384,42 +390,42 @@
     var q2Values = q2Coefficients(q2);
     var beta = q5BaseAngle(q5);
     var steps = [
-      { text: '1(a)　Let $P(n):\\;\\sum_{r=1}^{n}\\frac{r\\cdot 2^{r}}{(r+1)(r+2)}=\\frac{2^{n+1}}{n+2}-1$.', mark: '' },
-      { text: '　　　Base case: $n=1$, LHS $=\\frac{1\\cdot2}{2\\cdot3}=\\frac{1}{3}$; RHS $=\\frac{2^{2}}{3}-1=\\frac{1}{3}$, so $P(1)$ is true.', mark: '(1A)' },
-      { text: '　　　Assume $P(k)$ for $k\\in\\mathbb{Z}^{+}$. For $n=k+1$,', mark: '' },
-      { text: '　　　$\\sum_{r=1}^{k+1}\\frac{r\\cdot2^{r}}{(r+1)(r+2)}=\\frac{2^{k+1}}{k+2}-1+\\frac{(k+1)2^{k+1}}{(k+2)(k+3)}$.', mark: '(1M)' },
-      { text: '　　　$=\\frac{2^{k+1}[(k+3)+(k+1)]}{(k+2)(k+3)}-1=\\frac{2^{k+2}}{k+3}-1$.', mark: '(1M)' },
-      { text: '　　　$=\\frac{2^{(k+1)+1}}{(k+1)+2}-1$; hence $P(k+1)$ is true.', mark: '(1A)' },
-      { text: '　　　Therefore, $P(n)$ holds for all positive integers $n$ by mathematical induction.', mark: '' },
-      { text: '1(b)　$\\sum_{r=' + q1.lower + '}^{' + q1.upper + '}\\frac{r\\cdot2^{r}}{(r+1)(r+2)}$', mark: '' },
-      { text: '　　　$=\\left(\\frac{2^{' + (q1.upper + 1) + '}}{' + (q1.upper + 2) +
-        '}-1\\right)-\\left(\\frac{2^{' + q1.lower + '}}{' + (q1.lower + 1) + '}-1\\right)$.', mark: '(1M)' },
-      { text: '　　　$=' + answers.q1b + '$', mark: '(1A)' },
-      { text: '2(a)　$(1+' + q2.c + 'x)^{' + q2.n + '}$', mark: '' },
-      { text: '　　　$=1+C^{' + q2.n + '}_{1}(' + q2.c + 'x)+C^{' + q2.n +
-        '}_{2}(' + q2.c + 'x)^2+\\cdots$', mark: '(1M)' },
-      { text: '　　　$=1+' + q2Values.x + 'x+' + q2Values.x2 + 'x^{2}+\\cdots$', mark: '(1A)' },
-      { text: '2(b)　Coefficient of $x^{2}=\\,' + q2.d + '(' + q2Values.x2 +
-        ')+(-1)(' + q2Values.x + ')$', mark: '(1M)' },
-      { text: '　　　$=' + answers.q2b + '$', mark: '(1A)' },
-      { text: '3(a)　$' + q3.degrees + '^\\circ=' + answers.q3a + '\\,\\mathrm{rad}$', mark: '(1A)' },
-      { text: '3(b)　$' + q3.radians.toFixed(1) +
-        '\\times\\frac{180^\\circ}{\\pi}\\approx' + answers.q3b + '^\\circ$', mark: '(1A)' },
-      { text: '4　$\\tan\\theta=\\frac{' + q4.opposite + '}{' + q4.adjacent +
-        '}\\Rightarrow\\mathrm{opp.:adj.:hyp.}=' + q4.opposite + ':' + q4.adjacent + ':' + q4.hypotenuse + '$', mark: '' },
-      { text: '　　　$\\sqrt{' + q4.opposite + '^2+' + q4.adjacent + '^2}=' + q4.hypotenuse + '$', mark: '(1M)' },
-      { text: '　　　$\\sin\\theta+\\cos\\theta=\\frac{' + q4.opposite + '}{' + q4.hypotenuse +
-        '}+\\frac{' + q4.adjacent + '}{' + q4.hypotenuse + '}=' + answers.q4 + '$', mark: '(1A)' },
-      { text: '5(a)　$AB=AC\\Rightarrow\\angle ABC=\\angle ACB$.', mark: '' },
-      { text: '　　　$\\angle ABC=\\frac{180^\\circ-' + q5.angle + '^\\circ}{2}=' + beta + '^\\circ$', mark: '(1A)' },
-      { text: '5(b)　$AD=AB\\sin' + beta + '^\\circ=' + q5.radius + '\\sin' + beta +
-        '^\\circ=' + answers.q5bAD + '$', mark: '(1A)' },
-      { text: '　　　$BD=AB\\cos' + beta + '^\\circ=' + q5.radius + '\\cos' + beta +
-        '^\\circ=' + answers.q5bBD + '$', mark: '(1M)' },
-      { text: '　　　$AB=AC,\\;AD\\perp BC\\Rightarrow BD=DC$; $BC=2BD=' + answers.q5bBC + '$', mark: '(1A)' },
-      { text: '5(c)　$\\theta=' + q5.angle + '^\\circ=' + piMultiple(q5.angle, 180) +
-        '\\,\\mathrm{rad}$; $s=r\\theta=' + q5.radius + '\\times' + piMultiple(q5.angle, 180) + '$', mark: '(1M)' },
-      { text: '　　　$=' + answers.q5c + '$', mark: '(1A)' }
+      markingStep('1(a)　Let $P(n):\\;\\sum_{r=1}^{n}\\frac{r\\cdot 2^{r}}{(r+1)(r+2)}=\\frac{2^{n+1}}{n+2}-1$.', ''),
+      markingStep('　　　$n=1:\\;\\text{L.H.S.}=\\frac{1\\cdot2}{2\\cdot3}=\\frac{1}{3}=\\frac{2^{2}}{3}-1=\\text{R.H.S.}$', '1A'),
+      markingStep('　　　Assume $P(k)$ is true for $k\\in\\mathbb{Z}^{+}$.', ''),
+      markingStep('　　　$\\sum_{r=1}^{k+1}\\frac{r\\cdot2^{r}}{(r+1)(r+2)}=\\frac{2^{k+1}}{k+2}-1+\\frac{(k+1)2^{k+1}}{(k+2)(k+3)}$', '1M', 'use P(k)'),
+      markingStep('　　　$=\\frac{2^{k+1}[(k+3)+(k+1)]}{(k+2)(k+3)}-1=\\frac{2^{k+2}}{k+3}-1$', '1M', 'common denominator'),
+      markingStep('　　　$=\\frac{2^{(k+1)+1}}{(k+1)+2}-1$ //', '1A'),
+      markingStep('　　　$\\therefore P(k+1)$ is true.', ''),
+      markingStep('　　　$\\therefore P(n)$ is true for all $n\\in\\mathbb{Z}^{+}$ by mathematical induction. //', ''),
+      markingStep('1(b)　$\\sum_{r=' + q1.lower + '}^{' + q1.upper + '}\\frac{r\\cdot2^{r}}{(r+1)(r+2)}$', ''),
+      markingStep('　　　$=\\left(\\frac{2^{' + (q1.upper + 1) + '}}{' + (q1.upper + 2) +
+        '}-1\\right)-\\left(\\frac{2^{' + q1.lower + '}}{' + (q1.lower + 1) + '}-1\\right)$', '1M', 'telescoping sum'),
+      markingStep('　　　$=' + answers.q1b + '$ //', '1A'),
+      markingStep('2(a)　$(1+' + q2.c + 'x)^{' + q2.n + '}$', ''),
+      markingStep('　　　$=1+C^{' + q2.n + '}_{1}(' + q2.c + 'x)+C^{' + q2.n +
+        '}_{2}(' + q2.c + 'x)^2+\\cdots$', '1M', 'binomial expansion'),
+      markingStep('　　　$=1+' + q2Values.x + 'x+' + q2Values.x2 + 'x^{2}+\\cdots$ //', '1A'),
+      markingStep('2(b)　Coefficient of $x^{2}=' + q2.d + '(' + q2Values.x2 + ')+(-1)(' + q2Values.x + ')$',
+        '1M', 'coefficient of x^2'),
+      markingStep('　　　$=' + answers.q2b + '$ //', '1A'),
+      markingStep('3(a)　$' + q3.degrees + '^\\circ=' + answers.q3a + '\\,\\mathrm{rad}$ //', '1A'),
+      markingStep('3(b)　$' + q3.radians.toFixed(1) +
+        '\\times\\frac{180^\\circ}{\\pi}\\approx' + answers.q3b + '^\\circ$ //', '1A'),
+      markingStep('4　$\\mathrm{opp.}=' + q4.opposite + ',\\quad\\mathrm{adj.}=' + q4.adjacent + '$', ''),
+      markingStep('　　　$\\mathrm{hyp.}=\\sqrt{' + q4.opposite + '^2+' + q4.adjacent + '^2}=' + q4.hypotenuse + '$', '1M', 'find hypotenuse'),
+      markingStep('　　　$\\sin\\theta+\\cos\\theta=\\frac{' + q4.opposite + '}{' + q4.hypotenuse +
+        '}+\\frac{' + q4.adjacent + '}{' + q4.hypotenuse + '}=' + answers.q4 + '$ //', '1A'),
+      markingStep('5(a)　$AB=AC\\Rightarrow\\angle ABC=\\angle ACB$', ''),
+      markingStep('　　　$\\angle ABC=\\frac{180^\\circ-' + q5.angle + '^\\circ}{2}=' + beta + '^\\circ$ //', '1A'),
+      markingStep('5(b)　$AD=AB\\sin' + beta + '^\\circ=' + q5.radius + '\\sin' + beta +
+        '^\\circ=' + answers.q5bAD + '$ //', '1A'),
+      markingStep('　　　$BD=AB\\cos' + beta + '^\\circ=' + q5.radius + '\\cos' + beta +
+        '^\\circ=' + answers.q5bBD + '$', '1M', 'use cosine ratio'),
+      markingStep('　　　$AD\\perp BC\\Rightarrow BD=DC,\\quad BC=2BD=' + answers.q5bBC + '$ //', '1A'),
+      markingStep('5(c)　$\\theta=' + q5.angle + '^\\circ=' + piMultiple(q5.angle, 180) + '\\,\\mathrm{rad}$', ''),
+      markingStep('　　　$s=r\\theta=' + q5.radius + '\\times' + piMultiple(q5.angle, 180) + '$', '1M', 'arc length'),
+      markingStep('　　　$=' + answers.q5c + '$ //', '1A')
     ];
     return steps;
   }
@@ -476,7 +482,7 @@
       answerPages: [{ blocks: [
         { kind: 'answerHeading', text: 'M = method mark; A = accuracy mark.' }
       ].concat(steps.map(function (step) {
-        return { kind: 'answerStep', text: step.text, mark: step.mark };
+        return { kind: 'answerStep', text: step.text, mark: step.mark, markLabel: step.markLabel };
       })).concat([{ kind: 'answerHeading', text: 'Total: Q1 6 + Q2 4 + Q3 2 + Q4 2 + Q5 6 = 20 marks.' }]) }],
       pageCount: 2,
       academicYear: '2026-27 1st term'

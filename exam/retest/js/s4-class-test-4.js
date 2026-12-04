@@ -308,64 +308,77 @@
 
   function answerSteps(params, mc) {
     var steps = [];
-    function add(question, text, mark) { steps.push({ question: question, text: text, mark: mark }); }
+    function add(question, text, mark, criterion) {
+      var step = { question: question, text: text, mark: mark || '' };
+      if (mark) step.markLabel = '— ' + mark.replace(/[()]/g, '') +
+        (mark === '(1M)' && criterion ? ': ' + criterion : '');
+      steps.push(step);
+    }
     var mcByKey = Object.create(null);
     mc.forEach(function (item) { mcByKey[item.key] = item; });
     var q1Math = mcByKey.q1.text.replace(/^\$/, '').replace(/\$$/, '').replace(/=$/, '');
     add('1', '1.　(' + mcByKey.q1.answer + ')　$' + q1Math +
-      '=(' + q1AnswerWork(params) + ')$。', '(1A)');
+      '=(' + q1AnswerWork(params) + ')$ //', '(1A)');
     add('2', '2.　(' + mcByKey.q2.answer + ')　$\\frac{2^{' + params.q2.p + 'n}\\cdot2^{' + params.q2.q + 'n+' +
-      params.q2.q * params.q2.shift + '}}{2^{' + params.q2.r + 'n}}=2^{' + q2Exponent(params.q2) + '}$。', '(1A)');
-    add('3', '3.　(' + mcByKey.q3.answer + ')　$' + q3AnswerWork(params) + '$。', '(1A)');
+      params.q2.q * params.q2.shift + '}}{2^{' + params.q2.r + 'n}}=2^{' + q2Exponent(params.q2) + '}$ //', '(1A)');
+    add('3', '3.　(' + mcByKey.q3.answer + ')　$' + q3AnswerWork(params) + '$ //', '(1A)');
     var q4 = params.q4, numerator = q4.a + q4.d * q4.s, denominator = q4.b + q4.d * q4.r;
-    add('4', '4.　(' + mcByKey.q4.answer + ')　兩邊乘以 ' + q4.d + '：$' + q4.a + '-' + q4.b +
-      'x>' + q4.d * q4.r + 'x-' + q4.d * q4.s + '\\Rightarrow ' + denominator + 'x<' + numerator +
-      '\\Rightarrow x<' + fraction(numerator, denominator) + '$；最大整數是 $' + q4Maximum(q4) + '$。', '(1A)');
+    add('4', '4.　(' + mcByKey.q4.answer + ')　$\\frac{' + q4.a + '-' + q4.b + 'x}{' + q4.d +
+      '}> ' + linearText(q4.r, 'x', -q4.s) + '$', '');
+    add('4', '　　$' + q4.a + '-' + q4.b + 'x>' + q4.d * q4.r + 'x-' + q4.d * q4.s +
+      '\\Rightarrow ' + denominator + 'x<' + numerator + '\\Rightarrow x<' + fraction(numerator, denominator) + '$', '');
+    add('4', '　　$\\therefore$ 最大整數 $x=' + q4Maximum(q4) + '$ //', '(1A)');
     add('5', '5.　(' + mcByKey.q5.answer + ')　$f(a-' + params.q5.h + ')=' + params.q5.u + '(a-' + params.q5.h + ')^{2}' +
       (params.q5.v < 0 ? String(params.q5.v) : '+' + params.q5.v) + '(a-' + params.q5.h + ')' +
-      (params.q5.w < 0 ? String(params.q5.w) : '+' + params.q5.w) + '=' + q5AnswerWork(params) + '$。', '(1A)');
-    add('6', '6.　(' + mcByKey.q6.answer + ')　鉛直線最多與圖像相交於一點，所以只有 ' +
-      mcByKey.q6.answer + ' 圖表示 $y$ 是 $x$ 的函數。', '(1A)');
+      (params.q5.w < 0 ? String(params.q5.w) : '+' + params.q5.w) + '=' + q5AnswerWork(params) + '$ //', '(1A)');
+    add('6', '6.　(' + mcByKey.q6.answer + ') //', '(1A)');
 
     var q7 = params.q7, q7work = q7AnswerWork(params);
-    add('7', '7(a)　$y(x+' + q7.c + ')= ' + q7.a + 'x-' + q7.b + '$', '(1M)');
-    add('7', '$yx+' + q7.c + 'y=' + q7.a + 'x-' + q7.b + '$', '(1M)');
-    add('7', '$(y-' + q7.a + ')x=-(' + q7.b + '+' + q7.c + 'y)\\Rightarrow x=' + q7work.formula + '$', '(1A)');
-    add('7', '7(b)　當 $y=' + q7.y + '$，$x=' + q7work.formula.replace(/y/g, '(' + q7.y + ')') + '=' + q7.x + '$。', '(1A)');
+    add('7', '7(a)　$y(x+' + q7.c + ')= ' + q7.a + 'x-' + q7.b + '$', '(1M)', 'rearrange the equation');
+    add('7', '$yx+' + q7.c + 'y=' + q7.a + 'x-' + q7.b + '$', '(1M)', 'expand the bracket');
+    add('7', '$(y-' + q7.a + ')x=-(' + q7.b + '+' + q7.c + 'y)\\Rightarrow x=' + q7work.formula + '$ //', '(1A)');
+    add('7', '7(b)　$y=' + q7.y + ',\\quad x=' + q7work.formula.replace(/y/g, '(' + q7.y + ')') + '=' + q7.x + '$ //', '(1A)');
 
     var q8 = params.q8, q8c = q8Constants(q8);
-    add('8', '8.　兩式相加：$' + q8.a + 'x+' + q8.b + 'y+' + q8.c + 'x-' + q8.b + 'y=' +
-      q8c.first + '+' + q8c.second + '$，所以 $' + (q8.a + q8.c) + 'x=' + (q8c.first + q8c.second) + '$。', '(1M)');
-    add('8', '$x=' + q8.x+'$，代入第一式：$' + q8.a + '(' + q8.x + ')+' + q8.b + 'y=' + q8c.first +
-      '\\Rightarrow y=' + q8.y + '$。', '(1M)');
-    add('8', '因此 $\\left(x,y\\right)=\\left(' + q8.x + ',' + q8.y + '\\right)$。', '(1A)');
+    add('8', '8.　$' + q8.a + 'x+' + q8.b + 'y=' + q8c.first + '$ ……①', '');
+    add('8', '　　$' + q8.c + 'x-' + q8.b + 'y=' + q8c.second + '$ ……②', '');
+    add('8', '　　$①+②:\\quad ' + (q8.a + q8.c) + 'x=' + (q8c.first + q8c.second) + '$', '(1M)', 'eliminate y');
+    add('8', '　　$x=' + q8.x + '$', '');
+    add('8', '　　$\\text{代入}①:\\quad ' + q8.a + '(' + q8.x + ')+' + q8.b + 'y=' + q8c.first + '$',
+      '(1M)', 'substitute x into equation ①');
+    add('8', '　　$y=' + q8.y + '$', '');
+    add('8', '　　$\\therefore (x,y)=(' + q8.x + ',' + q8.y + ')$ //', '(1A)');
 
     var q9 = params.q9, q9exp = q9Exponents(q9);
     add('9', '9.　$\\frac{(p^{' + q9.p + '}q^{' + -q9.q + '})^{' + q9.outer + '}}{p^{' + -q9.r + '}q^{' + q9.s + '}}' +
-      '=\\frac{p^{' + q9.outer * q9.p + '}q^{' + -q9.outer * q9.q + '}}{p^{' + -q9.r + '}q^{' + q9.s + '}}$。', '(1M)');
-    add('9', '$=p^{' + q9.outer * q9.p + '+' + q9.r + '}q^{' + -q9.outer * q9.q + '-' + q9.s + '}$。', '(1M)');
-    add('9', '$=\\frac{p^{' + q9exp.p + '}}{q^{' + q9exp.q + '}}$。', '(1A)');
+      '=\\frac{p^{' + q9.outer * q9.p + '}q^{' + -q9.outer * q9.q + '}}{p^{' + -q9.r + '}q^{' + q9.s + '}}$', '(1M)', 'power of a power');
+    add('9', '$=p^{' + q9.outer * q9.p + '+' + q9.r + '}q^{' + -q9.outer * q9.q + '-' + q9.s + '}$', '(1M)', 'quotient law of indices');
+    add('9', '$=\\frac{p^{' + q9exp.p + '}}{q^{' + q9exp.q + '}}$ //', '(1A)');
 
     var q10 = params.q10, q10work = q10AnswerWork(params), q10c = q10Coefficients(q10);
     add('10', '10(a)　$' + polynomial(q10c.p2, 'p^{2}', q10c.pq, 'pq', q10c.q2, 'q^{2}') +
-      '=' + q10work.quadratic + '$。', '(1A)');
-    add('10', '10(b)　$' + q10work.quadratic + '+' + q10.t + '(' + linearText(q10.r, 'p', -q10.s) + 'q)$', '(1M)');
-    add('10', '$=' + q10work.result + '$。', '(1A)');
+      '=' + q10work.quadratic + '$ //', '(1A)');
+    add('10', '10(b)　$' + q10work.quadratic + '+' + q10.t + '(' + linearText(q10.r, 'p', -q10.s) + 'q)$', '(1M)', 'factor by grouping');
+    add('10', '$=' + q10work.result + '$ //', '(1A)');
 
-    var q11 = params.q11, q11eq = q11Polynomial(q11);
-    add('11', '11(a)　$f(a)=' + q11.b + '$，所以 $a^{2}-' + q11.a + 'a=0$。', '(1M)');
-    add('11', '$a(a-' + q11.a + ')=0$，所以 $a=0$ 或 $a=' + q11.a + '$。', '(1A)');
-    add('11', '11(b)　$' + '(k-1)^{2}-' + q11.a + '(k-1)+' + q11.b + '=k-1$。', '(1M)');
-    add('11', '$k^{2}-' + (q11.a + 3) + 'k+' + (q11.b + q11.a + 2) + '=0$。', '(1M)');
-    add('11', '$ (k-' + q11.root1 + ')(k-' + q11.root2 + ')=0$，即 $k=' + q11.root1 + '$ 或 $k=' + q11.root2 + '$。', '(1A)');
+    var q11 = params.q11;
+    add('11', '11(a)　$f(a)=' + q11.b + '$', '');
+    add('11', '　　$ a^{2}-' + q11.a + 'a+' + q11.b + '=' + q11.b + '\\Rightarrow a^{2}-' + q11.a + 'a=0$', '(1M)', 'substitute into f(a)');
+    add('11', '　　$a(a-' + q11.a + ')=0\\Rightarrow a=0$ 或 $a=' + q11.a + '$ //', '(1A)');
+    add('11', '11(b)　$(k-1)^{2}-' + q11.a + '(k-1)+' + q11.b + '=k-1$', '(1M)', 'substitute k-1');
+    add('11', '　　$k^{2}-' + (q11.a + 3) + 'k+' + (q11.b + q11.a + 2) + '=0$', '(1M)', 'simplify');
+    add('11', '　　$(k-' + q11.root1 + ')(k-' + q11.root2 + ')=0\\Rightarrow k=' + q11.root1 + '$ 或 $k=' + q11.root2 + '$ //', '(1A)');
 
     var q12 = params.q12, sum = q12Sum(q12), product = q12Product(q12), shiftedSum = sum + 2 * q12.shift;
     var shiftedProduct = (q12.alpha + q12.shift) * (q12.beta + q12.shift);
-    add('12', '12(a)　根與係數關係：$\\alpha+\\beta=' + sum + '$，$\\alpha\\beta=' + product + '$。', '(1A)(1A)');
-    add('12', '12(b)　$\\frac{1}{\\alpha}+\\frac{1}{\\beta}=\\frac{\\alpha+\\beta}{\\alpha\\beta}=' +
-      fraction(sum, product) + '$。', '(1M)(1A)');
-    add('12', '12(c)　新根的和為 $' + shiftedSum + '$，積為 $' + shiftedProduct + '$。', '(1M)');
-    add('12', '所求方程：$x^{2}-' + shiftedSum + 'x+' + shiftedProduct + '=0$。', '(1A)');
+    add('12', '12(a)　$\\alpha+\\beta=' + sum + '$ //', '(1A)');
+    add('12', '　　$\\alpha\\beta=' + product + '$ //', '(1A)');
+    add('12', '12(b)　$\\frac{1}{\\alpha}+\\frac{1}{\\beta}=\\frac{\\alpha+\\beta}{\\alpha\\beta}$', '(1M)', 'reciprocal sum formula');
+    add('12', '　　$=' + fraction(sum, product) + '$ //', '(1A)');
+    add('12', '12(c)　$\\begin{aligned}S&=(\\alpha+' + q12.shift + ')+(\\beta+' + q12.shift +
+      ')=\\alpha+\\beta+2\\cdot' + q12.shift + '=' + shiftedSum + '\\\\P&=(\\alpha+' + q12.shift + ')(\\beta+' + q12.shift +
+      ')=\\alpha\\beta+' + q12.shift + '(\\alpha+\\beta)+' + q12.shift + '^{2}=' + shiftedProduct + '\\end{aligned}$', '(1M)', 'new roots sum and product');
+    add('12', '　　$\\therefore x^{2}-' + shiftedSum + 'x+' + shiftedProduct + '=0$ //', '(1A)');
     return steps;
   }
 
@@ -445,7 +458,7 @@
     ];
     var second = [{ kind: 'answerHeading', text: '乙部　基礎課題（續）' }];
     steps.forEach(function (step) {
-      var block = { kind: 'answerStep', text: step.text, mark: step.mark };
+      var block = { kind: 'answerStep', text: step.text, mark: step.mark, markLabel: step.markLabel };
       var q = Number.parseInt(step.question, 10);
       if (q <= 6) first.push(block);
       else if (q <= 10) {
@@ -581,14 +594,14 @@
           var combined = (q10.r * x - q10.s * y) * (q10.m * x - q10.n * y + q10.t);
           return quadratic !== factors || withExtraTerm !== combined;
         })) errors.push('第 10 題因式分解未通過展開核對。');
-    var q10AnswerSteps = result.answerSteps.filter(function (step) { return step.question === '10'; });
-    if (q10AnswerSteps.length !== 3 || q10AnswerSteps[2].text !== '$=' + q10AnswerWork(p).result + '$。') {
+    var q10AnswerSteps = result.answerSteps.filter(function (step) { return /^10/.test(step.question); });
+    if (q10AnswerSteps.length !== 3 || q10AnswerSteps[2].text !== '$=' + q10AnswerWork(p).result + '$ //') {
       errors.push('第 10 題評卷參考的因式分解步驟錯誤。');
     }
     var q11 = p.q11, q11eq = q11Polynomial(q11);
     if (q11.root1 + q11.root2 !== q11.a + 3 || q11.root1 * q11.root2 !== q11.b + q11.a + 2 ||
         q11eq.b !== -(q11.a + 3)) errors.push('第 11 題方程根式錯誤。');
-    var q11aStep = result.answerSteps.filter(function (step) { return step.question === '11'; })[0];
+    var q11aStep = result.answerSteps.filter(function (step) { return step.text.indexOf('11(a)') === 0; })[0];
     if (!q11aStep || q11aStep.text.indexOf('f(a)=' + q11.b) === -1) errors.push('第 11 題 (a) 評卷步驟引用的條件錯誤。');
     var q12 = p.q12;
     if (q12.alpha + q12.beta !== q12Sum(q12) || q12.alpha * q12.beta !== q12Product(q12) ||
@@ -612,7 +625,7 @@
     if (totals.M !== 12 || totals.A !== 18) errors.push('答案步驟的 M/A 分值不等於 12M／18A。');
     if (Object.keys(MARKS).some(function (key) { return MARKING[key].M + MARKING[key].A !== MARKS[key]; })) errors.push('M/A 配分與題目分值不相符。');
     var q1AnswerStep = result.answerSteps.filter(function (step) { return step.question === '1'; })[0];
-    if (!q1AnswerStep || q1AnswerStep.text.indexOf('=(' + q1AnswerWork(p) + ')$') === -1) {
+    if (!q1AnswerStep || q1AnswerStep.text.indexOf('=(' + q1AnswerWork(p) + ')$ //') === -1) {
       errors.push('第 1 題評卷參考的答案括號不完整。');
     }
     if (!/^\$[^$]+\$$/.test(mc[0].text) || !/\$\\frac\{/.test(mc[1].text)) {

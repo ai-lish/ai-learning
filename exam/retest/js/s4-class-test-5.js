@@ -583,11 +583,19 @@
         { coefficient: x2 * x2, variable: '(' + signedInteger(valueA) + ')' },
         { coefficient: x2, variable: 'b' }
       ]) + '=' + signedInteger(second.solved.rhs);
+    function q6SubstitutionLine(equation) {
+      var condition = equation.condition, rootText = rationalText(condition.root);
+      var terms = [{ coefficient: params.q6.leading, power: 3 }, { coefficient: 'a', power: 2 },
+        { coefficient: 'b', power: 1 }, { coefficient: params.q6.constant, power: 0 }];
+      return 'g(' + rootText + ')=' + substitutionExpression(terms, condition.root) + '=' + signedInteger(equation.target);
+    }
     return [
-      markingStep('6', '6　$' + first.solved.lhs + '$　……①',
+      markingStep('6', '6　$' + q6SubstitutionLine(first) + '$',
         '(1M)', q6ConditionCriterion(first.condition)),
-      markingStep('6', '　　　$' + second.solved.lhs + '$　……②',
+      markingStep('6', '　　　$' + first.solved.lhs + '$　……①'),
+      markingStep('6', '　　　$' + q6SubstitutionLine(second) + '$',
         '(1M)', q6ConditionCriterion(second.condition)),
+      markingStep('6', '　　　$' + second.solved.lhs + '$　……②'),
       markingStep('6', '　　　' + eliminationLabel + '：$' + combinedEquation + '$'),
       markingStep('6', '　　　$a=' + rationalText(valueA) + '$ //', '(1A)'),
       markingStep('6', '　　　代入②：$' + bSubstitution + '$'),

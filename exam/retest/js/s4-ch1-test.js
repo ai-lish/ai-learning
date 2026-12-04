@@ -573,6 +573,13 @@
     };
   }
 
+  function markingStep(page, text, mark, criterion, heading) {
+    var step = { page: page, text: text, mark: mark ? '(' + mark + ')' : '' };
+    if (mark) step.markLabel = '— ' + mark + (mark === '1M' && criterion ? ': ' + criterion : '');
+    if (heading) step.heading = true;
+    return step;
+  }
+
   function answerSteps(params) {
     var steps = [];
     var q7 = q7Text(params), q8 = q8Text(params), q9 = params.q9;
@@ -580,53 +587,57 @@
     var q9B = -(2 * q9.L + 2 * q9.k * q9.D);
     var q9C = q9.D * q9.D - q9.L * q9.L - q9.W * q9.W;
     var q12 = params.q12;
-    steps.push({ page: 1, text: '7.　(3 分)', mark: '', heading: true });
-    steps.push({ page: 1, text: '(a)　$' + q7.square + '=\\left(' + q7.base + '\\right)^{2}$', mark: '(1A)' });
-    steps.push({ page: 1, text: '(b)　$' + q7.second + '=\\left(' + q7.base + '\\right)^{2}-' + q7.k + '\\left(' + q7.base + '\\right)$', mark: '(1M)' });
-    steps.push({ page: 1, text: '　　$=\\left(' + q7.base + '\\right)\\left(' + q7.base + '-' + q7.k + '\\right)$', mark: '(1A)' });
-    steps.push({ page: 1, text: '8.　(4 分)', mark: '', heading: true });
-    steps.push({ page: 1, text: '(a)　$' + q8.a + '=' + q8.gamma + 'r(' + q8.alphaP + '-' + q8.betaQ + ')$', mark: '(1A)' });
-    steps.push({ page: 1, text: '(b)　$' + q8.b + '=(' + q8.alphaP + '+' + q8.betaQ + ')(' + q8.alphaP + '-' + q8.betaQ + ')$', mark: '(1A)' });
-    steps.push({ page: 1, text: '(c)　$' + q8.c + '$', mark: '' });
-    steps.push({ page: 1, text: '　　$=(' + q8.alphaP + '+' + q8.betaQ + ')(' + q8.alphaP + '-' + q8.betaQ + ')-' + q8.gamma + 'r(' + q8.alphaP + '-' + q8.betaQ + ')$', mark: '(1M)' });
-    steps.push({ page: 1, text: '　　$=(' + q8.alphaP + '-' + q8.betaQ + ')(' + q8.alphaP + '+' + q8.betaQ + '-' + q8.gamma + 'r)$', mark: '(1A)' });
+    steps.push(markingStep(1, '7.　(3 分)', '', '', true));
+    steps.push(markingStep(1, '(a)　$' + q7.square + '=\\left(' + q7.base + '\\right)^{2}$ //', '1A'));
+    steps.push(markingStep(1, '(b)　$' + q7.second + '=\\left(' + q7.base + '\\right)^{2}-' + q7.k + '\\left(' + q7.base + '\\right)$', '1M', '(a) result'));
+    steps.push(markingStep(1, '　　$=\\left(' + q7.base + '\\right)\\left(' + q7.base + '-' + q7.k + '\\right)$ //', '1A'));
+    steps.push(markingStep(1, '8.　(4 分)', '', '', true));
+    steps.push(markingStep(1, '(a)　$' + q8.a + '=' + q8.gamma + 'r(' + q8.alphaP + '-' + q8.betaQ + ')$ //', '1A'));
+    steps.push(markingStep(1, '(b)　$' + q8.b + '=(' + q8.alphaP + '+' + q8.betaQ + ')(' + q8.alphaP + '-' + q8.betaQ + ')$ //', '1A'));
+    steps.push(markingStep(1, '(c)　$' + q8.c + '$', ''));
+    steps.push(markingStep(1, '　　$=(' + q8.alphaP + '+' + q8.betaQ + ')(' + q8.alphaP + '-' + q8.betaQ + ')-' + q8.gamma + 'r(' + q8.alphaP + '-' + q8.betaQ + ')$', '1M', '(a), (b) results'));
+    steps.push(markingStep(1, '　　$=(' + q8.alphaP + '-' + q8.betaQ + ')(' + q8.alphaP + '+' + q8.betaQ + '-' + q8.gamma + 'r)$ //', '1A'));
 
-    steps.push({ page: 2, text: '9.　(3 分)', mark: '', heading: true });
-    steps.push({ page: 2, text: '$(' + q9.L + '+x)^{2}+' + q9.W + '^{2}=(' + q9.D + '-' + q9.k + 'x)^{2}$（畢氏定理）', mark: '(1M)' });
-    steps.push({ page: 2, text: '$' + q9.L * q9.L + '+' + 2 * q9.L + 'x+x^{2}+' + q9.W * q9.W + '=' + q9.D * q9.D + '-' + 2 * q9.k * q9.D + 'x+' + q9.k * q9.k + 'x^{2}$', mark: '' });
-    steps.push({ page: 2, text: '$' + stdEq(q9A, q9B, q9C) + '$', mark: '(1M)' });
+    steps.push(markingStep(2, '9.　(3 分)', '', '', true));
+    steps.push(markingStep(2, '$(' + q9.L + '+x)^{2}+' + q9.W + '^{2}=(' + q9.D + '-' + q9.k + 'x)^{2}$', '1M', 'Pythagorean theorem'));
+    steps.push(markingStep(2, '$' + q9.L * q9.L + '+' + 2 * q9.L + 'x+x^{2}+' + q9.W * q9.W + '=' + q9.D * q9.D + '-' + 2 * q9.k * q9.D + 'x+' + q9.k * q9.k + 'x^{2}$', ''));
+    steps.push(markingStep(2, '$' + stdEq(q9A, q9B, q9C) + '$', '1M', 'collect terms'));
     if ([q9A, q9B, q9C].join(',') !== q9.red.join(',')) {
-      steps.push({ page: 2, text: '$' + stdEq.apply(null, q9.red) + '$', mark: '' });
+      steps.push(markingStep(2, '$' + stdEq.apply(null, q9.red) + '$', ''));
     }
-    steps.push({ page: 2, text: '$' + q9.fac + '=0$', mark: '' });
-    steps.push({ page: 2, text: '$x=' + fractionTex(q9.x1) + '$（捨去）或 $x=' + q9.x0 + '$', mark: '(1A)' });
+    steps.push(markingStep(2, '$' + q9.fac + '=0$', ''));
+    var rejectedDiagonal = sub(rat(q9.D), mul(rat(q9.k), q9.x1));
+    steps.push(markingStep(2, '$x=' + fractionTex(q9.x1) + '$ 時，對角線長 $' + q9.D + '-' + q9.k + '\\times' + fractionTex(q9.x1) +
+      '=' + fractionTex(rejectedDiagonal) + '<0$，長度為負，捨去。', ''));
+    steps.push(markingStep(2, '$\\therefore x=' + q9.x0 + '$ //', '1A'));
 
-    steps.push({ page: 3, text: '10.　(6 分)', mark: '', heading: true });
+    steps.push(markingStep(3, '10.　(6 分)', '', '', true));
     var q10a = params.q10a, rootsA = q10a.roots;
-    steps.push({ page: 3, text: '(a)　$' + stdEq.apply(null, q10a.std) + '$', mark: '' });
-    steps.push({ page: 3, text: '　　$' + q10a.fac + '=0$', mark: '(1M)' });
-    steps.push({ page: 3, text: '　　$x=' + fractionTex(rootsA[0]) + '$ 或 $x=' + fractionTex(rootsA[1]) + '$', mark: '(1A)' });
+    steps.push(markingStep(3, '(a)　$' + stdEq.apply(null, q10a.std) + '$', ''));
+    steps.push(markingStep(3, '　　$' + q10a.fac + '=0$', '1M', 'factorize'));
+    steps.push(markingStep(3, '　　$\\therefore x=' + fractionTex(rootsA[0]) + '$ 或 $x=' + fractionTex(rootsA[1]) + '$ //', '1A'));
     var q10b = params.q10b, qb = q10b.std;
     var discB = qb[1] * qb[1] - 4 * qb[0] * qb[2];
-    steps.push({ page: 3, text: '(b)　$' + stdEq.apply(null, qb) + '$', mark: '' });
-    steps.push({ page: 3, text: '　　$x=\\frac{-(' + qb[1] + ')\\pm\\sqrt{(' + qb[1] + ')^{2}-4(1)(' + qb[2] + ')}}{2(1)}$', mark: '(1M)' });
-    steps.push({ page: 3, text: q10b.raw === q10b.simp
-      ? '　　$=' + q10b.raw + '$'
-      : '　　$=' + q10b.raw + '$（或 $' + q10b.simp + '$）', mark: '(1A)' });
+    steps.push(markingStep(3, '(b)　$' + stdEq.apply(null, qb) + '$', ''));
+    steps.push(markingStep(3, '　　$x=\\frac{-(' + qb[1] + ')\\pm\\sqrt{(' + qb[1] + ')^{2}-4(1)(' + qb[2] + ')}}{2(1)}$', '1M', 'quadratic formula'));
+    steps.push(markingStep(3, q10b.raw === q10b.simp
+      ? '　　$=' + q10b.raw + '$ //'
+      : '　　$=' + q10b.raw + '=' + q10b.simp + '$ //', '1A'));
     var qc = params.q10c, cc = qc.std;
     var discC = cc[1] * cc[1] - 4 * cc[0] * cc[2];
-    steps.push({ page: 3, text: '(c)　$' + stdEq.apply(null, cc) + '$', mark: '' });
-    steps.push({ page: 3, text: '　　$\\Delta=(' + cc[1] + ')^{2}-4(' + cc[0] + ')(' + cc[2] + ')=' + discC + '<0$', mark: '(1M)' });
-    steps.push({ page: 3, text: '　　$\\therefore$ 該方程沒有實根。', mark: '(1A)' });
+    steps.push(markingStep(3, '(c)　$' + stdEq.apply(null, cc) + '$', ''));
+    steps.push(markingStep(3, '　　$\\Delta=(' + cc[1] + ')^{2}-4(' + cc[0] + ')(' + cc[2] + ')=' + discC + '<0$', '1M', 'discriminant'));
+    steps.push(markingStep(3, '　　$\\therefore$ 該方程沒有實根。 //', '1A'));
 
-    steps.push({ page: 4, text: '12.　(5 分)', mark: '', heading: true });
-    steps.push({ page: 4, text: '(a)　$' + stdEq.apply(null, q12.eq) + '$', mark: '' });
-    steps.push({ page: 4, text: '　　$' + q12.fac + '=0$', mark: '' });
-    steps.push({ page: 4, text: '　　$\\alpha=' + fractionTex(q12.al) + '$ 及 $\\beta=' + fractionTex(q12.be) + '$', mark: '(1A+1A)' });
+    steps.push(markingStep(4, '12.　(5 分)', '', '', true));
+    steps.push(markingStep(4, '(a)　$' + stdEq.apply(null, q12.eq) + '$', ''));
+    steps.push(markingStep(4, '　　$' + q12.fac + '=0$', ''));
+    steps.push(markingStep(4, '　　$\\alpha=' + fractionTex(q12.al) + '$ //', '1A'));
+    steps.push(markingStep(4, '　　$\\beta=' + fractionTex(q12.be) + '$ //', '1A'));
     var scaledA = mul(rat(q12.t), q12.al), scaledB = mul(rat(q12.t), q12.be);
-    steps.push({ page: 5, text: '(b)　所求方程的根是 $' + q12.t + '\\alpha=' + fractionTex(scaledA) + '$ 和 $' + q12.t + '\\beta=' + fractionTex(scaledB) + '$', mark: '(1M)' });
-    steps.push({ page: 5, text: '　　所求的二次方程是 $' + q12.newfac + '=0$', mark: '(1M)' });
-    steps.push({ page: 5, text: '　　$' + stdEq.apply(null, q12.new) + '$', mark: '(1A)' });
+    steps.push(markingStep(5, '(b)　$\\text{根為 }' + q12.t + '\\alpha=' + fractionTex(scaledA) + '$ 和 $' + q12.t + '\\beta=' + fractionTex(scaledB) + '$', '1M', 'scale the roots'));
+    steps.push(markingStep(5, '　　$' + q12.newfac + '=0$', '1M', 'form the equation'));
+    steps.push(markingStep(5, '　　$\\therefore ' + stdEq.apply(null, q12.new) + '$ //', '1A'));
     return steps;
   }
 
@@ -672,7 +683,7 @@
       return { blocks: steps.filter(function (step) {
         return answerPage === 1 ? step.page <= 4 : step.page === 5;
       }).map(function (step) {
-        return { kind: step.heading ? 'answerHeading' : 'answerStep', text: step.text, mark: step.mark };
+        return { kind: step.heading ? 'answerHeading' : 'answerStep', text: step.text, mark: step.mark, markLabel: step.markLabel };
       }) };
     });
     return {

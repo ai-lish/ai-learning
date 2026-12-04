@@ -378,39 +378,60 @@
     return PROOF[value.form];
   }
 
+  function markingStep(text, mark, criterion) {
+    var step = { text: text, mark: mark ? '(' + mark + ')' : '' };
+    if (mark) step.markLabel = '— ' + mark + (mark === '1M' && criterion ? ': ' + criterion : '');
+    return step;
+  }
+
   function markingSteps(parameters) {
     var answers = answersFor(parameters);
     var steps = [];
     var a = parameters.q1a[0], b = parameters.q1a[1];
-    steps.push({ text: '1(a)　$' + a + '!+' + b + '!=' + factorial(a) + '+' + factorial(b) + '=' + answers.q1a + '$', mark: '(1A)' });
+    steps.push(markingStep('1(a)　$' + a + '!+' + b + '!=' + factorial(a) + '+' + factorial(b) + '=' + answers.q1a + '$ //', '1A'));
 
     var n1 = parameters.q1b[0], r1 = parameters.q1b[1];
-    steps.push({ text: '1(b)　$C^{' + n1 + '}_{' + r1 + '}=\\frac{' + n1 + '!}{' + r1 + '!(' + n1 + '-' + r1 + ')!}=\\frac{' + n1 + '!}{' + r1 + '!\\,' + (n1 - r1) + '!}$', mark: '(1M)' });
+    steps.push(markingStep('1(b)　$C^{' + n1 + '}_{' + r1 + '}=\\frac{' + n1 + '!}{' + r1 + '!(' + n1 + '-' + r1 + ')!}=\\frac{' + n1 + '!}{' + r1 + '!\\,' + (n1 - r1) + '!}$', '1M', 'factorial formula'));
     var numerator = [];
     var denominator = [];
     for (var factor = 0; factor < r1; factor += 1) {
       numerator.push(String(n1 - factor));
       denominator.push(String(r1 - factor));
     }
-    steps.push({ text: '　　　$=\\frac{' + numerator.join('\\times') + '}{' + denominator.join('\\times') + '}=' + answers.q1b + '$', mark: '(1A)' });
+    steps.push(markingStep('　　　$=\\frac{' + numerator.join('\\times') + '}{' + denominator.join('\\times') + '}=' + answers.q1b + '$ //', '1A'));
 
     var proof = formatProofStep(parameters.q1c);
-    steps.push({ text: '1(c)　$' + proof[0] + '$', mark: '' });
-    steps.push({ text: '　　　$' + proof[1] + '$', mark: '(1M)' });
-    steps.push({ text: '　　　$' + proof[2] + '$', mark: '(1M)' });
-    steps.push({ text: '　　　$' + proof[3] + '$', mark: '(1A)' });
+    var identity = proof[0].split('=')[0] + ' \\equiv ' + parameters.q1c.rhs;
+    steps.push(markingStep('1(c)　$\\text{L.H.S.}=' + proof[0].split('=')[0] + '$', ''));
+    steps.push(markingStep('　　　$=' + proof[0].slice(proof[0].indexOf('=') + 1) + '$', '1M', 'combination formula'));
+    steps.push(markingStep('　　　$' + proof[1] + '$', '1M', 'common denominator'));
+    steps.push(markingStep('　　　$' + proof[2] + '$', ''));
+    steps.push(markingStep('　　　$' + proof[3] + '$', ''));
+    steps.push(markingStep('　　　$\\therefore ' + identity + '$ //', '1A'));
 
     var q2 = parameters.q2;
-    steps.push({ text: '2　$(' + linear(q2[0], q2[1]) + ')^{4}$', mark: '' });
+    steps.push(markingStep('2　$(' + linear(q2[0], q2[1]) + ')^{4}$', ''));
     var q2Terms = [];
     for (var q2Index = 0; q2Index <= 4; q2Index += 1) q2Terms.push(binomialTerm(q2[0], q2[1], 4, q2Index));
-    steps.push({ text: '　　$=' + q2Terms.join('+') + '$', mark: '(1M)' });
-    steps.push({ text: '　　$=' + answers.q2 + '$', mark: '(1A + 1A)' });
+    steps.push(markingStep('　　$=' + q2Terms.slice(0, 2).join('+') + '$', '1M', 'binomial expansion'));
+    steps.push(markingStep('　　　$+' + q2Terms.slice(2).join('+') + '$', ''));
+    var evaluatedTerms = [];
+    for (var evaluatedIndex = 0; evaluatedIndex <= 4; evaluatedIndex += 1) {
+      var evaluatedCoefficient = combination(4, evaluatedIndex) * Math.pow(q2[0], 4 - evaluatedIndex);
+      var evaluatedPower = Math.pow(q2[1], evaluatedIndex);
+      var evaluatedPowerText = evaluatedIndex === 0 ? '' : '(' + evaluatedPower + ')';
+      var evaluatedX = 4 - evaluatedIndex === 0 ? '' : 'x' + (4 - evaluatedIndex === 1 ? '' : '^{' + (4 - evaluatedIndex) + '}');
+      var evaluatedMultiplier = evaluatedCoefficient === 1 ? '' : String(evaluatedCoefficient);
+      evaluatedTerms.push((evaluatedIndex === 0 ? '' : '+') + evaluatedMultiplier + evaluatedPowerText + evaluatedX);
+    }
+    steps.push(markingStep('　　$=' + evaluatedTerms.join('') + '$', '1A', 'evaluate terms'));
+    steps.push(markingStep('　　$=' + answers.q2 + '$ //', '1A'));
 
     var q3a = parameters.q3a;
-    steps.push({ text: '3(a)　General term: $T_{r+1}=C^{' + q3a.n + '}_{r}(' + q3a.a + 'x)^{r}$', mark: '(1M)' });
-    steps.push({ text: '　　　For $x^{' + q3a.k + '}$, $r=' + q3a.k + '$.', mark: '(1M)' });
-    steps.push({ text: '　　　Coefficient $=C^{' + q3a.n + '}_{' + q3a.k + '}\\cdot' + q3a.a + '^{' + q3a.k + '}=' + combination(q3a.n, q3a.k) + '\\cdot' + Math.pow(q3a.a, q3a.k) + '=' + answers.q3a + '$', mark: '(1A)' });
+    steps.push(markingStep('3(a)　$T_{r+1}=C^{' + q3a.n + '}_{r}(' + q3a.a + 'x)^r=C^{' + q3a.n +
+      '}_{r}\\cdot' + q3a.a + '^r x^r$', '1M', 'general term'));
+    steps.push(markingStep('　　　$x^r=x^{' + q3a.k + '},\\quad r=' + q3a.k + '$', '1M', 'match the power of x'));
+    steps.push(markingStep('　　　$C^{' + q3a.n + '}_{' + q3a.k + '}\\cdot' + q3a.a + '^{' + q3a.k + '}=' + combination(q3a.n, q3a.k) + '\\cdot' + Math.pow(q3a.a, q3a.k) + '=' + answers.q3a + '$ //', '1A'));
 
     var q3b = parameters.q3b;
     var r3b = answers.q3bR;
@@ -418,30 +439,30 @@
     var decrement = q3b.p + q3b.q;
     var firstPower = q3b.p === 1 ? 'x' : '(x^{' + q3b.p + '})';
     var denominatorPower = q3b.q === 1 ? 'x' : 'x^{' + q3b.q + '}';
-    steps.push({ text: '3(b)　General term: $C^{' + q3b.n + '}_{r}' + firstPower + '^{' + q3b.n + '-r}\\left(-\\frac{' + q3b.c + '}{' + denominatorPower + '}\\right)^{r}' +
-      '=C^{' + q3b.n + '}_{r}(-' + q3b.c + ')^{r}x^{' + pExponent + '-' + decrement + 'r}$', mark: '(1M)' });
-    steps.push({ text: '　　　For a constant term, $' + pExponent + '-' + decrement + 'r=0$, so $r=' + r3b + '$.', mark: '(1M)' });
+    steps.push(markingStep('3(b)　$C^{' + q3b.n + '}_{r}' + firstPower + '^{' + q3b.n + '-r}\\left(-\\frac{' + q3b.c + '}{' + denominatorPower + '}\\right)^{r}' +
+      '=C^{' + q3b.n + '}_{r}(-' + q3b.c + ')^{r}x^{' + pExponent + '-' + decrement + 'r}$', '1M', 'general term'));
+    steps.push(markingStep('　　　$' + pExponent + '-' + decrement + 'r=0,\\quad r=' + r3b + '$', '1M', 'constant term'));
     var negativePower = Math.pow(-q3b.c, r3b);
-    steps.push({ text: '　　　Constant term $=C^{' + q3b.n + '}_{' + r3b + '}(-' + q3b.c + ')^{' + r3b + '}=' +
-      combination(q3b.n, r3b) + '\\cdot' + (negativePower < 0 ? '(' + negativePower + ')' : negativePower) + '=' + answers.q3b + '$', mark: '(1A)' });
+    steps.push(markingStep('　　　$C^{' + q3b.n + '}_{' + r3b + '}(-' + q3b.c + ')^{' + r3b + '}=' +
+      combination(q3b.n, r3b) + '\\cdot' + (negativePower < 0 ? '(' + negativePower + ')' : negativePower) + '=' + answers.q3b + '$ //', '1A'));
 
     var q4 = parameters.q4;
     var q4Cubic = expandDescending(q4[0], q4[1], 3);
-    steps.push({ text: '4(a)　$(' + linear(q4[0], q4[1]) + ')^{3}=' +
-      [0, 1, 2, 3].map(function (index) { return binomialTerm(q4[0], q4[1], 3, index); }).join('+') + '$', mark: '(1M)' });
-    steps.push({ text: '　　　$=' + polynomialText(q4Cubic) + '$', mark: '(1A)' });
-    steps.push({ text: '4(b)　$(x+1)^{4}=x^{4}+4x^{3}+6x^{2}+4x+1$', mark: '' });
+    steps.push(markingStep('4(a)　$(' + linear(q4[0], q4[1]) + ')^{3}=' +
+      [0, 1, 2, 3].map(function (index) { return binomialTerm(q4[0], q4[1], 3, index); }).join('+') + '$', '1M', 'binomial expansion'));
+    steps.push(markingStep('　　　$=' + polynomialText(q4Cubic) + '$ //', '1A'));
+    steps.push(markingStep('4(b)　$(x+1)^{4}=x^{4}+4x^{3}+6x^{2}+4x+1$', ''));
     var coefficientTerms = q4bCoefficient(q4).terms;
     var signedTerms = coefficientTerms.map(function (value, index) {
       if (!index) return value < 0 ? '-' + Math.abs(value) : String(value);
       return value < 0 ? '-' + Math.abs(value) : '+' + value;
     }).join('');
-    steps.push({ text: '　　　Coefficient of $x^{3}=1\\cdot' + (q4Cubic[0] < 0 ? '(' + q4Cubic[0] + ')' : q4Cubic[0]) +
+    steps.push(markingStep('　　　Coefficient of $x^{3}=1\\cdot' + (q4Cubic[0] < 0 ? '(' + q4Cubic[0] + ')' : q4Cubic[0]) +
       '+4\\cdot' + (q4Cubic[1] < 0 ? '(' + q4Cubic[1] + ')' : q4Cubic[1]) +
       '+6\\cdot' + (q4Cubic[2] < 0 ? '(' + q4Cubic[2] + ')' : q4Cubic[2]) +
-      '+4\\cdot' + (q4Cubic[3] < 0 ? '(' + q4Cubic[3] + ')' : q4Cubic[3]) + '$', mark: '(1M)' });
-    steps.push({ text: '　　　$=' + signedTerms + '$', mark: '(1M)' });
-    steps.push({ text: '　　　$=' + answers.q4b + '$', mark: '(1A)' });
+      '+4\\cdot' + (q4Cubic[3] < 0 ? '(' + q4Cubic[3] + ')' : q4Cubic[3]) + '$', '1M', 'coefficient of x^3'));
+    steps.push(markingStep('　　　$=' + signedTerms + '$', '1M', 'multiply the terms'));
+    steps.push(markingStep('　　　$=' + answers.q4b + '$ //', '1A'));
     return steps;
   }
 
@@ -489,7 +510,7 @@
       answerPages: [{ blocks: [
         { kind: 'answerHeading', text: 'M = method mark; A = accuracy mark. Accept equivalent correct working.' }
       ].concat(steps.map(function (step) {
-        return { kind: 'answerStep', text: step.text, mark: step.mark };
+        return { kind: 'answerStep', text: step.text, mark: step.mark, markLabel: step.markLabel };
       })).concat([{ kind: 'answerHeading', text: 'Total: Q1 6 + Q2 3 + Q3 6 + Q4 5 = 20 marks.' }]) }],
       pageCount: 2,
       academicYear: '2026-27 1st term'
