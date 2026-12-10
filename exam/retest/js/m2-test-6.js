@@ -18,7 +18,18 @@
   var TOTAL_MARKS = 30;
   var PAPER_GROUPS = [['1a', '1b', '2a'], ['2b', '3a', '3b'], ['4a', '4b', '5a'], ['5b', '6']];
   var ANSWER_GROUPS = [['1', '2'], ['3'], ['4'], ['5', '6']];
-  var PAGE_SPACE_CM = [7.2, 7.4, 7.2, 7.2];
+  // The two-column reference box is about 1 cm shorter than a three-row box.
+  // Distribute that saved page-one space across Q1(a), Q1(b), and Q2(a) using
+  // the same answer-step and mark weights as the rest of the paper.
+  var PAGE_SPACE_CM = [8.2, 7.4, 7.2, 7.2];
+  var FORMULA_BOX = Object.freeze({
+    title: 'FORMULAS FOR REFERENCE',
+    leftFormulas: Object.freeze([
+      '\\sin(A\\pm B)=\\sin A\\cos B\\pm\\cos A\\sin B',
+      '\\cos(A\\pm B)=\\cos A\\cos B\\mp\\sin A\\sin B'
+    ]),
+    rightFormula: '\\tan(A\\pm B)=\\frac{\\tan A\\pm\\tan B}{1\\mp\\tan A\\tan B}'
+  });
   var FIXED_V1 = Object.freeze({
     q1: { radius: 4, angleNumerator: 3, angleDenominator: 2 },
     q2: { rightSide: 8 },
@@ -259,7 +270,7 @@
     var q5bAngle = angleText(p.q5b.numerator, p.q5b.denominator);
     var q6Coefficient = pairNumber(q6a), q6ConstantValue = pairNumber(q6c);
     return {
-      q1: 'A sector of a circle has radius ' + radius + ' cm and area $' + pairText(area) + ' cm^2$.',
+      q1: 'A sector of a circle has radius ' + radius + ' cm and area $' + pairText(area) + '\\,\\text{cm}^2$.',
       q1a: 'Find the angle of the sector in radians.', q1b: 'Find the perimeter of the sector.',
       q1Angle: theta, q1Area: area, q1ArcLength: arc, q1Perimeter: perimeter,
       q2aStem: 'Prove that', q2aIdentity: '\\frac{1}{1−\\sin x}+\\frac{1}{1+\\sin x}\\equiv2\\sec^2x',
@@ -381,24 +392,39 @@
       });
     });
     function context(number, text) { return { kind: 'question', number: String(number), text: text, blankCm: 0 }; }
-    function standaloneIdentity(text) {
-      return { kind: 'question', number: '', text: '$' + text + '$', marks: 0,
-        displayMarks: 0, examMarks: 0, blankCm: 0, presentationOnly: true };
-    }
     function part(number, label, partId, text) {
       var allocation = allocations[partId];
       return { kind: 'subquestion', number: String(number), label: label, text: text,
         marks: MARKS[partId], examMarks: MARKS[partId], blankCm: allocation.blankCm, blankCmGroup: partId,
         answerLineCount: Math.max(3, Math.round(allocation.blankCm / 0.77)) };
     }
+    function numberedPart(number, label, partId, text, options) {
+      options = options || {};
+      var allocation = allocations[partId];
+      var block = { kind: 'question', number: String(number), subquestionLabel: label || '',
+        text: text, marks: MARKS[partId], examMarks: MARKS[partId],
+        blankCm: allocation.blankCm, blankCmGroup: partId,
+        answerLineCount: Math.max(3, Math.round(allocation.blankCm / 0.77)),
+        independentAnswerUnit: true };
+      if (options.displayNumber === false) block.displayNumber = false;
+      if (options.followupMath) block.followupMath = options.followupMath;
+      if (options.pageBreakBefore) block.pageBreakBefore = true;
+      return block;
+    }
+    var formulaBox = { kind: 'formulaBox', title: FORMULA_BOX.title,
+      leftFormulas: FORMULA_BOX.leftFormulas.slice(), rightFormula: FORMULA_BOX.rightFormula,
+      widthMm: 134, leftColumnMm: 76, rightColumnMm: 58 };
     return { allocations: allocations, pages: [
-      { withStudentInfo: true, blocks: [context(1, q.q1), part(1, 'a', '1a', q.q1a), part(1, 'b', '1b', q.q1b),
-        context(2, ''), part(2, 'a', '2a', q.q2aStem), standaloneIdentity(q.q2aIdentity) ] },
-      { withStudentInfo: false, blocks: [context(2, ''), part(2, 'b', '2b', q.q2b), context(3, ''), part(3, 'a', '3a', q.q3a),
-        part(3, 'b', '3b', q.q3bStem), standaloneIdentity(q.q3bIdentity)] },
-      { withStudentInfo: false, blocks: [context(4, q.q4Stem), part(4, 'a', '4a', q.q4a), part(4, 'b', '4b', q.q4b),
-        context(5, ''), part(5, 'a', '5a', q.q5aStem), standaloneIdentity(q.q5aIdentity)] },
-      { withStudentInfo: false, blocks: [context(5, ''), part(5, 'b', '5b', q.q5b), part(6, null, '6', q.q6)] }
+      { withStudentInfo: true, blocks: [formulaBox, context(1, q.q1), part(1, 'a', '1a', q.q1a), part(1, 'b', '1b', q.q1b),
+        numberedPart(2, 'a', '2a', q.q2aStem, { followupMath: q.q2aIdentity }) ] },
+      { withStudentInfo: false, blocks: [numberedPart(2, 'b', '2b', q.q2b,
+        { displayNumber: false, pageBreakBefore: true }), numberedPart(3, 'a', '3a', q.q3a),
+        numberedPart(3, 'b', '3b', q.q3bStem, { displayNumber: false, followupMath: q.q3bIdentity })] },
+      { withStudentInfo: false, blocks: [Object.assign(context(4, q.q4Stem), { pageBreakBefore: true }),
+        part(4, 'a', '4a', q.q4a), part(4, 'b', '4b', q.q4b),
+        numberedPart(5, 'a', '5a', q.q5aStem, { followupMath: q.q5aIdentity })] },
+      { withStudentInfo: false, blocks: [numberedPart(5, 'b', '5b', q.q5b,
+        { displayNumber: false, pageBreakBefore: true }), numberedPart(6, '', '6', q.q6)] }
     ] };
   }
   function answerPages(steps) {
@@ -431,6 +457,9 @@
     return {
       id: ID, grade: 'm2', gradeLabel: 'S4 M2', subject: 'Mathematics', name: 'M2 Test 6 Retest (Trigonometry)',
       version: 'V' + versionNumber, academicYear: '2026-27 2nd term', defaultClass: 'M2', durationMinutes: 35,
+      generalPaperHeaderParts: ['S4 M2', '2026-27 2nd term', 'Test 6'],
+      generalPaperInstruction: 'Time allowed: 35 minutes. Show all working. Unless otherwise specified, give exact answers.',
+      publicExamAnswerSpace: 'weighted-page-fill',
       totalMarks: TOTAL_MARKS, marks: clone(MARKS), marking: clone(MARKING),
       params: Object.assign({}, clone(params), versionNumber > 1 ? { variationTypes: variationTypes } : {}),
       questions: questions, answers: answers, answerSteps: steps, paperPages: paper.pages,
@@ -444,6 +473,13 @@
       var totals = answerTotals(result.answerSteps);
       if (result.totalMarks !== 30 || totals.M !== 18 || totals.A !== 12) errors.push('mark-total');
       if (result.paperPages.length !== 4 || result.answerPages.length !== 4) errors.push('page-count');
+      var formulaBoxes = result.paperPages[0].blocks.filter(function (block) { return block.kind === 'formulaBox'; });
+      if (formulaBoxes.length !== 1 || formulaBoxes[0].title !== FORMULA_BOX.title ||
+          JSON.stringify(formulaBoxes[0].leftFormulas) !== JSON.stringify(FORMULA_BOX.leftFormulas) ||
+          formulaBoxes[0].rightFormula !== FORMULA_BOX.rightFormula ||
+          result.answerPages.some(function (page) { return page.blocks.some(function (block) { return block.kind === 'formulaBox'; }); })) {
+        errors.push('formula-box');
+      }
       if (Math.abs(pairNumber(q.q1Angle) * p.q1.radius * p.q1.radius / 2 - pairNumber(q.q1Area)) > 1e-10) errors.push('q1-area');
       if (Math.abs(pairNumber(q.q1Perimeter) - (2 * p.q1.radius + p.q1.radius * pairNumber(q.q1Angle))) > 1e-10) errors.push('q1-perimeter');
       [0.23, 0.71, 1.31, 2.17, 4.1].forEach(function (x) {

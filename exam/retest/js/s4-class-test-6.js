@@ -178,7 +178,7 @@
     var q3Asc = ascShift([-8, -4, 2, 1], h).map(function (v) { return v * p.q3Scale; });
     var root1 = 2 - h, root2 = -2 - h;
     var q3Const = q3Asc[0];
-    var q3 = '已知 $g(x)=x^3+ax^2+bx' + (q3Asc[0] < 0 ? '−' + Math.abs(q3Asc[0]) : '+' + q3Asc[0]) + '$，其中 $a$ 及 $b$ 為常數。若 $' + linearX(h - 2) + '$ 是 $g(x)$ 的因式，且 $g(x)$ 除以 $' + linearX(h + 1) + '$ 的餘式為 $' + fmt(-3 * p.q3Scale) + '$。';
+    var q3 = '已知 $g(x)=x^3+ax^2+bx' + (q3Asc[0] < 0 ? '−' + Math.abs(q3Asc[0]) : '+' + q3Asc[0]) + '$，其中 $a$ 及 $b$ 為常數。若 $' + linearX(h - 2) + '$ 是 $g(x)$ 的因式，且 $g(x)$ 除以 $' + linearX(h + 1) + '$ 的餘式為 $' + fmt(-3 * p.q3Scale) + '$，';
     var q4a = ascShift([ -4, 0, 1 ], h), q4b = ascShift([ -6, 1, 1 ], h);
     var q5h = p.q5Shift;
     var q5Raw = q5h === 0 ? '\\frac{4−x}{x^{2}+4x−5}\\div\\frac{x^{2}−4x}{3x+15}−\\frac{2+x}{1−x}' :
@@ -194,7 +194,7 @@
     var q6FactorAsc = g6Asc.slice();
     q6FactorAsc[0] += 1;
     var q6 = '定義 $g(x)=' + polyText(g6Asc) + '$。設 $h(x)=4x^4+ax^3+bx^2' +
-      (q6XCoefficient < 0 ? '−' + Math.abs(q6XCoefficient) : '+' + q6XCoefficient) + 'x+c$，其中 $a$、$b$ 及 $c$ 均為常數。當 $h(x)$ 除以 $g(x)$ 時，其商式與餘式相同。';
+      (q6XCoefficient < 0 ? '−' + Math.abs(q6XCoefficient) : '+' + q6XCoefficient) + 'x+c$，其中 $a$、$b$ 和 $c$ 均為常數。當 $h(x)$ 除以 $g(x)$ 時，其商式與餘式相同。';
     return {
       q1: '設多項式 $P(x)=' + q1Expr + '$。', q1Sorted: polyText(q1Asc),
       q1Degree: q1Asc.length - 1, q1TargetPower: q1TargetPower,
@@ -204,7 +204,7 @@
       q2: q2, q2Polynomial: q2Asc, q2Divisor: q2Divisor, q2Root: q2Root, q2Remainder: q2Remainder,
       q2Evaluation: evaluationText(q2Asc, q2Root),
       q3: q3, q3Coefficients: q3Asc, q3Roots: [root1, root2, root2], q3Scale: p.q3Scale,
-      q4: '求 $' + polyText(q4a) + '$ 及 $' + polyText(q4b) + '$ 的 H.C.F. 及 L.C.M。',
+      q4: '求 $' + polyText(q4a) + '$ 及 $' + polyText(q4b) + '$ 的 H.C.F. 及 L.C.M.。',
       q4A: polyText(q4a), q4B: polyText(q4b),
       q4Hcf: linearX(h - 2),
       q4Lcm: '(' + linearX(h - 2) + ')(' + linearX(h + 2) + ')(' + linearX(h + 3) + ')',
@@ -346,13 +346,28 @@
         answerLineCount: context ? 0 : Math.max(3, Math.round(allocations[key].blankCm / 0.77)),
         blankCm: context ? 0 : allocations[key].blankCm, blankCmGroup: context ? undefined : key };
     }
+    var q3Context = qBlock(3, null, q.q3, 0, '3a', true);
+    q3Context.pageBreakBefore = true;
+    var q4Question = qBlock(4, null, q.q4, 3, '4');
+    q4Question.pageBreakBefore = true;
+    var q5Question = qBlock(5, null, q.q5Stem, 5, '5');
+    q5Question.followupMath = q.q5Raw;
+    var q6Context = qBlock(6, null, q.q6, 0, '6a', true);
+    q6Context.pageBreakBefore = true;
     return {
       pages: [
-        { withStudentInfo: true, blocks: [qBlock(1, null, q.q1, 0, '1a', true), qBlock(1, 'a', '把 $P(x)$ 按 $x$ 的降冪排列。', 1, '1a'), qBlock(1, 'b', '寫出 $P(x)$ 的次數及' + (q.q1TargetPower === 0 ? '' : ' ') + q.q1TargetQuestionLabel + '。', 1, '1b'), qBlock(2, null, q.q2, 2, '2')] },
-        { withStudentInfo: false, blocks: [qBlock(3, null, q.q3, 0, '3a', true), qBlock(3, 'a', '求 $a$ 及 $b$ 的值。', 3, '3a'), qBlock(3, 'b', '把 $g(x)$ 因式分解。', 2, '3b')] },
-        { withStudentInfo: false, blocks: [qBlock(4, null, q.q4, 3, '4'), qBlock(5, null, q.q5Stem, 5, '5'),
-          qBlock('', null, q.q5Expression, 0, '5', true)] },
-        { withStudentInfo: false, blocks: [qBlock(6, null, q.q6, 6, '6a', true), qBlock(6, 'a', '求商式。', null, '6a'), qBlock(6, 'b', '某人宣稱 $h(x)=0$ 的所有根均為整數。你是否同意？試解釋你的答案。', null, '6b')] }
+        { withStudentInfo: true, blocks: [
+          { kind: 'answerHeading', text: '甲部　基礎課題' },
+          qBlock(1, null, q.q1, 0, '1a', true), qBlock(1, 'a', '把 $P(x)$ 按 $x$ 的降冪排列。', 1, '1a'), qBlock(1, 'b', '寫出 $P(x)$ 的次數及' + (q.q1TargetPower === 0 ? '' : ' ') + q.q1TargetQuestionLabel + '。', 1, '1b'), qBlock(2, null, q.q2, 2, '2')
+        ] },
+        { withStudentInfo: false, blocks: [q3Context, qBlock(3, 'a', '求 $a$ 及 $b$ 的值。', 3, '3a'), qBlock(3, 'b', '把 $g(x)$ 因式分解。', 2, '3b')] },
+        { withStudentInfo: false, blocks: [
+          { kind: 'answerHeading', text: '乙部　非基礎課題' }, q4Question, q5Question
+        ] },
+        { withStudentInfo: false, blocks: [q6Context,
+          qBlock(6, 'a', '求當 $h(x)$ 除以 $g(x)$ 的商式。', null, '6a'),
+          qBlock(6, 'b', '某人宣稱方程 $h(x)=0$ 的所有根均為整數。你是否同意？試解釋你的答案。', 6, '6b')
+        ] }
       ], allocations: allocations
     };
   }
@@ -381,6 +396,8 @@
       q4: [q.q4Hcf, q.q4Lcm], q5: q.q5Answer, q6a: q.q6Quotient, q6b: q.q6Roots };
     return { id: ID, grade: 's4', gradeLabel: '中四', subject: '數學', name: '4CD3 班測6 補測（多項式及分式）',
       version: 'V' + versionNumber, academicYear: '2026-2027', defaultClass: '4CD3', durationMinutes: 25,
+      generalPaperHeaderParts: ['2026-2027', '中四數學', '班測 6（Ch4.5–4.6 及考試卷一 Q23）'],
+      publicExamAnswerSpace: 'weighted-page-fill', suppressSectionContinuation: true,
       totalMarks: TOTAL_MARKS, marks: clone(MARKS), marking: clone(MARKING), params: Object.assign({}, params, { variationTypes: variationTypes }),
       questions: q, answers: answers, answerSteps: steps, paperPages: paper.pages, answerPages: answerPages(steps),
       pageCount: 4, markingTotals: totals, answerSpaceAllocations: paper.allocations };

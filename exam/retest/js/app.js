@@ -1107,6 +1107,26 @@
 
   function renderBlock(block, options) {
     options = options || {};
+    if (block.kind === 'formulaBox') {
+      var formulaBox = textElement('section', 'formula-reference-box');
+      formulaBox.setAttribute('aria-label', block.title || 'Formulas for reference');
+      formulaBox.appendChild(textElement('h2', 'formula-reference-title', block.title || ''));
+      var formulaColumns = textElement('div', 'formula-reference-columns');
+      var leftColumn = textElement('div', 'formula-reference-column formula-reference-column--left');
+      (block.leftFormulas || []).forEach(function (formula) {
+        var formulaLine = textElement('div', 'formula-reference-line');
+        appendMath(formulaLine, formula);
+        leftColumn.appendChild(formulaLine);
+      });
+      var rightColumn = textElement('div', 'formula-reference-column formula-reference-column--right');
+      var rightLine = textElement('div', 'formula-reference-line');
+      appendMath(rightLine, block.rightFormula || '');
+      rightColumn.appendChild(rightLine);
+      formulaColumns.appendChild(leftColumn);
+      formulaColumns.appendChild(rightColumn);
+      formulaBox.appendChild(formulaColumns);
+      return formulaBox;
+    }
     if (block.kind === 'spacer') {
       var spacer = document.createElement('div');
       spacer.className = 'work-space';
@@ -1116,12 +1136,17 @@
     }
     if (block.kind === 'question') {
       var question = textElement('div', 'question-row' + (block.subquestionLabel ? ' question-row--labelled' : ''));
-      question.appendChild(textElement('div', 'question-number', block.number ? block.number + '.' : ''));
+      question.appendChild(textElement('div', 'question-number', block.number && block.displayNumber !== false ? block.number + '.' : ''));
       if (block.subquestionLabel) {
         question.appendChild(textElement('div', 'question-subquestion-label', '(' + block.subquestionLabel + ')'));
       }
       var body = textElement('div', 'question-body');
       appendPlainOrMath(body, block.text || '');
+      if (block.followupMath) {
+        var followupMath = textElement('div', 'question-followup-math');
+        appendMath(followupMath, block.followupMath);
+        body.appendChild(followupMath);
+      }
       question.appendChild(body);
       var displayMarks = block.displayMarks != null ? block.displayMarks : block.marks;
       question.appendChild(textElement('div', 'question-marks', displayMarks ? marksText(displayMarks, options.language) : ''));
@@ -1209,6 +1234,11 @@
       var subBody = textElement('div', 'subquestion-body');
       if (block.math != null) appendMath(subBody, block.math);
       else appendPlainOrMath(subBody, block.text || '');
+      if (block.followupMath) {
+        var subquestionMath = textElement('div', 'question-followup-math');
+        appendMath(subquestionMath, block.followupMath);
+        subBody.appendChild(subquestionMath);
+      }
       subquestion.appendChild(subBody);
       subquestion.appendChild(textElement('div', 'question-marks', block.marks ? marksText(block.marks, options.language) : ''));
       subquestionBlock.appendChild(subquestion);
@@ -1309,16 +1339,21 @@
   function renderPageHeader(page, assessment, result, isAnswer) {
     var header = textElement('header', 'paper-heading');
     var language = paperLanguageFor(assessment);
-    var titleParts = [];
-    if (result.academicYear) titleParts.push(result.academicYear);
-    titleParts.push(result.gradeLabel, result.subject, result.name + (language === 'en' ?
-      ' (' + result.version + ')' : '（' + result.version + '）'));
+    var useGeneralHeaderParts = elements.layoutSelect.value === 'general' &&
+      Array.isArray(result.generalPaperHeaderParts);
+    var titleParts = useGeneralHeaderParts ? result.generalPaperHeaderParts.slice() : [];
+    if (!titleParts.length) {
+      if (result.academicYear) titleParts.push(result.academicYear);
+      titleParts.push(result.gradeLabel, result.subject, result.name);
+    }
+    titleParts.push(language === 'en' ? '(' + result.version + ')' : '（' + result.version + '）');
     if (isAnswer) titleParts.push(language === 'en' ? 'Marking Scheme' : '評卷參考');
     var schoolName = paperSchoolName(assessment, elements.schoolInput.value, selectedSchool);
     if (elements.layoutSelect.value === 'general') {
       var headerText = language === 'en' ?
-        (schoolName ? schoolName + ' ' : '') + result.gradeLabel + ' ' + result.academicYear + ' ' + result.name +
-          ' (' + result.version + ')' + (isAnswer ? ' Marking Scheme' : '') :
+        (Array.isArray(result.generalPaperHeaderParts) ? joinPaperHeaderParts(schoolName, titleParts) :
+          (schoolName ? schoolName + ' ' : '') + result.gradeLabel + ' ' + result.academicYear + ' ' + result.name +
+            ' (' + result.version + ')' + (isAnswer ? ' Marking Scheme' : '')) :
         joinPaperHeaderParts(schoolName, titleParts);
       header.appendChild(textElement('div', 'paper-title paper-title--combined', headerText));
     } else {
@@ -1342,6 +1377,9 @@
         var duration = hasDuration ? '　限時：' + result.durationMinutes + '分鐘' : '';
         header.appendChild(textElement('div', infoClass, '姓名：' + nameLine + '　班別：' + classValue + '　日期：' +
           elements.dateInput.value + duration + '　總分：_____/' + result.totalMarks + ' 分'));
+      }
+      if (result.generalPaperInstruction) {
+        header.appendChild(textElement('div', 'paper-info paper-info--instruction', result.generalPaperInstruction));
       }
     }
     return header;
@@ -1449,6 +1487,7 @@
 
   function estimateBlockHeight(block) {
     if (block.kind === 'answerHeading') return 0.9;
+    if (block.kind === 'formulaBox') return Number(block.estimatedHeightCm) || 2.1;
     if (block.kind === 'choices') return 0.85;
     if (block.kind === 'functionGraphChoices') return 4.4;
     if (block.kind === 'table') return 0.45 + Math.max(1, (block.rows || []).length) * 0.72;
@@ -1478,6 +1517,15 @@
     var part = 'B';
     var seenPartHeading = Object.create(null);
     var pendingHeading = '';
+    var pendingFrontMatter = [];
+    var weightedExamAnswerSpace = result && result.publicExamAnswerSpace === 'weighted-page-fill';
+
+    function publicAnswerSpace(block) {
+      var group = String(block && block.blankCmGroup || '');
+      var allocation = result && result.answerSpaceAllocations && result.answerSpaceAllocations[group];
+      if (!weightedExamAnswerSpace || !group || !allocation || !(Number(allocation.weight) > 0)) return null;
+      return { group: group, weight: Number(allocation.weight) };
+    }
 
     function pushQuestionUnits(blocks, question) {
       var subquestionIndexes = [];
@@ -1491,7 +1539,9 @@
 
       if (!subquestionIndexes.length) {
         var customRows = customExamAnswerRows(question);
-        var lineCount = choiceBlock ? 0 : (customRows == null ? answerLineCount(questionMarks(question, result)) : customRows);
+        var answerSpace = publicAnswerSpace(question);
+        var lineCount = choiceBlock ? 0 : (answerSpace ? 2 :
+          (customRows == null ? answerLineCount(questionMarks(question, result)) : customRows));
         var unit = {
           kind: 'question',
           part: part,
@@ -1502,8 +1552,13 @@
           lineCount: lineCount,
           choiceRow: choiceBlock ? questionNumber : '',
           atomicGroup: choiceBlock ? 'multiple-choice-' + part +
-            (result.id === 's1-class-test-6' ? '-' + questionNumber : '') : ''
+            (result.id === 's1-class-test-6' ? '-' + questionNumber : '') :
+              (answerSpace ? 'weighted-answer-' + answerSpace.group : '')
         };
+        if (answerSpace) {
+          unit.answerSpaceGroup = answerSpace.group;
+          unit.answerSpaceWeight = answerSpace.weight;
+        }
         if (pendingHeading) {
           unit.headingBefore = pendingHeading;
           pendingHeading = '';
@@ -1563,10 +1618,16 @@
           pageBreakBefore: sequenceIndex === 0 && !!question.pageBreakBefore,
           continuation: sequenceIndex > 0 || separateFirstAnswer,
           blocks: currentBlocks,
-          lineCount: customRows != null ? customRows :
-            (marksByIndex[blockIndex] ? answerLineCount(marksByIndex[blockIndex]) : sharedCountsByIndex[blockIndex]),
+          lineCount: publicAnswerSpace(subquestion) ? 2 : (customRows != null ? customRows :
+            (marksByIndex[blockIndex] ? answerLineCount(marksByIndex[blockIndex]) : sharedCountsByIndex[blockIndex])),
           choiceRow: ''
         };
+        var subquestionSpace = publicAnswerSpace(subquestion);
+        if (subquestionSpace) {
+          subUnit.answerSpaceGroup = subquestionSpace.group;
+          subUnit.answerSpaceWeight = subquestionSpace.weight;
+          subUnit.atomicGroup = 'weighted-answer-' + subquestionSpace.group;
+        }
         if (sequenceIndex === 0 && pendingHeading) {
           subUnit.headingBefore = pendingHeading;
           pendingHeading = '';
@@ -1599,10 +1660,12 @@
           continue;
         }
         if (block.kind !== 'question') {
+          if (block.kind === 'formulaBox' && items.length === 0) pendingFrontMatter.push(block);
           index += 1;
           continue;
         }
-        var questionBlocks = [block];
+        var questionBlocks = pendingFrontMatter.concat([block]);
+        pendingFrontMatter = [];
         index += 1;
         while (index < blocks.length && blocks[index].kind !== 'question' && blocks[index].kind !== 'answerHeading') {
           questionBlocks.push(blocks[index]);
@@ -1686,7 +1749,7 @@
     return mergedItems;
   }
 
-  function paginateExamItems(items, firstPageCapacityOverride) {
+  function paginateExamItems(items, firstPageCapacityOverride, options) {
     var pages = [];
     var current = { items: [], part: '', usedCm: 0, continuationHeading: '', questionContinuation: '' };
     var currentPrepared = false;
@@ -1710,7 +1773,8 @@
     }
 
     function pageStartHeadings(item) {
-      var section = pages.length > 0 && item.part === 'B' && item.hasSectionHeading &&
+      var section = !(options && options.suppressSectionContinuation) &&
+        pages.length > 0 && item.part === 'B' && item.hasSectionHeading &&
         !item.headingBefore && !item.continuation;
       var question = !!(item.continuation && item.questionNumber);
       return {
@@ -1842,12 +1906,17 @@
 
   function renderExamQuestion(block, result, hideMarks, assessment) {
     var question = textElement('div', 'question-row exam-question-row' + (block.subquestionLabel ? ' question-row--labelled' : ''));
-    question.appendChild(textElement('div', 'question-number', block.number ? block.number + '.' : ''));
+    question.appendChild(textElement('div', 'question-number', block.number && block.displayNumber !== false ? block.number + '.' : ''));
     if (block.subquestionLabel) {
       question.appendChild(textElement('div', 'question-subquestion-label', '(' + block.subquestionLabel + ')'));
     }
     var body = textElement('div', 'question-body');
     appendPlainOrMath(body, block.text || '');
+    if (block.followupMath) {
+      var followupMath = textElement('div', 'question-followup-math');
+      appendMath(followupMath, block.followupMath);
+      body.appendChild(followupMath);
+    }
     question.appendChild(body);
     var marks = block.examMarks != null ? block.examMarks : block.marks || (block.number != null && result.marks ?
       (result.marks[String(block.number)] || result.marks['q' + block.number]) : 0);
@@ -1896,6 +1965,10 @@
   function renderExamUnit(unit, result, assessment) {
     if (unit.kind === 'multipleChoiceAnswerSheet') return renderMultipleChoiceAnswerSheet(unit.rows, assessment);
     var wrapper = textElement('div', 'exam-question-unit');
+    if (unit.answerSpaceGroup) {
+      wrapper.dataset.answerSpaceGroup = unit.answerSpaceGroup;
+      wrapper.dataset.answerSpaceWeight = String(unit.answerSpaceWeight || 0);
+    }
     if (unit.headingBefore) {
       var headingText = unit.headingBefore.replace(/請將選項字母填在答案空格。?/, '');
       wrapper.appendChild(textElement('div', 'exam-section-heading', headingText));
@@ -1908,8 +1981,69 @@
         wrapper.appendChild(renderBlock(withoutBlank, { language: paperLanguageFor(assessment) }));
       } else wrapper.appendChild(renderBlock(block, { hideChoiceAnswer: true, language: paperLanguageFor(assessment) }));
     });
-    if (unit.lineCount) wrapper.appendChild(renderExamWritingLines(unit.lineCount, assessment));
+    if (unit.lineCount || unit.answerSpaceGroup) wrapper.appendChild(renderExamWritingLines(unit.lineCount, assessment));
     return wrapper;
+  }
+
+  function allocateWeightedAnswerRows(candidates, extraRows) {
+    var rows = Math.max(0, Math.floor(Number(extraRows) || 0));
+    var totalWeight = candidates.reduce(function (sum, candidate) {
+      return sum + Math.max(0, Number(candidate.weight) || 0);
+    }, 0);
+    var allocations = candidates.map(function (candidate, index) {
+      var exact = totalWeight ? rows * Math.max(0, Number(candidate.weight) || 0) / totalWeight : 0;
+      var whole = Math.floor(exact);
+      return { index: index, rows: whole, remainder: exact - whole };
+    });
+    var remaining = rows - allocations.reduce(function (sum, allocation) { return sum + allocation.rows; }, 0);
+    allocations.slice().sort(function (left, right) {
+      return right.remainder - left.remainder || left.index - right.index;
+    }).slice(0, remaining).forEach(function (allocation) { allocations[allocation.index].rows += 1; });
+    return allocations.map(function (allocation) { return allocation.rows; });
+  }
+
+  function fillWeightedExamAnswerLines(printRoot, result) {
+    if (!printRoot || !result || result.publicExamAnswerSpace !== 'weighted-page-fill') return [];
+    var rowCm = 0.77;
+    var reservedBottomCm = 0.6;
+    var summaries = [];
+    Array.prototype.forEach.call(printRoot.querySelectorAll('.exam-page'), function (page, pageIndex) {
+      var area = page.querySelector('.exam-answer-area');
+      var candidates = Array.prototype.slice.call(page.querySelectorAll('.exam-question-unit[data-answer-space-group]'))
+        .map(function (unit) {
+          return { unit: unit, lines: unit.querySelector('.exam-writing-lines'),
+            weight: Number(unit.dataset.answerSpaceWeight) || 0, group: unit.dataset.answerSpaceGroup };
+        }).filter(function (candidate) { return candidate.lines && candidate.weight > 0; });
+      if (!area || !candidates.length) return;
+      var areaStyle = window.getComputedStyle(area);
+      var zoom = Number(window.getComputedStyle(printRoot).zoom) || 1;
+      var borderBottom = parseFloat(areaStyle.borderBottomWidth) || 0;
+      var paddingBottom = parseFloat(areaStyle.paddingBottom) || 0;
+      var contentBottom = area.getBoundingClientRect().bottom - (borderBottom + paddingBottom) * zoom;
+      function lastFlowBottom() {
+        var children = Array.prototype.slice.call(area.children).filter(function (child) {
+          return window.getComputedStyle(child).position !== 'absolute';
+        });
+        return children.reduce(function (bottom, child) {
+          return Math.max(bottom, child.getBoundingClientRect().bottom);
+        }, area.getBoundingClientRect().top);
+      }
+      var remainingCm = (contentBottom - lastFlowBottom()) / (96 / 2.54 * zoom);
+      var extraRows = Math.max(0, Math.floor((remainingCm - reservedBottomCm) / rowCm));
+      var distribution = allocateWeightedAnswerRows(candidates, extraRows);
+      candidates.forEach(function (candidate, index) {
+        for (var row = 0; row < distribution[index]; row += 1) {
+          candidate.lines.appendChild(textElement('div', 'exam-writing-line'));
+        }
+      });
+      var bottomWhitespaceCm = (contentBottom - lastFlowBottom()) / (96 / 2.54 * zoom);
+      page.dataset.answerSpaceBottomWhitespaceCm = bottomWhitespaceCm.toFixed(2);
+      summaries.push({ page: pageIndex + 1, bottomWhitespaceCm: Number(bottomWhitespaceCm.toFixed(2)),
+        lineCounts: candidates.map(function (candidate, index) {
+          return { group: candidate.group, rows: 2 + distribution[index] };
+        }) });
+    });
+    return summaries;
   }
 
   function schoolYearFor(result) {
@@ -1956,7 +2090,11 @@
     var notice = textElement('section', 'exam-candidate-notice');
     notice.appendChild(textElement('h2', '', english ? 'INSTRUCTIONS' : '考生須知'));
     var list = document.createElement('ol');
-    (english ? EXAM_NOTICE_TEXT_EN : EXAM_NOTICE_TEXT).forEach(function (text) {
+    var instructionLines = (english ? EXAM_NOTICE_TEXT_EN : EXAM_NOTICE_TEXT).slice();
+    if (english && assessment && assessment.id === 'm2-test-6') {
+      instructionLines.push('(4) Unless otherwise specified, give exact answers.');
+    }
+    instructionLines.forEach(function (text) {
       var item = document.createElement('li');
       item.textContent = text;
       list.appendChild(item);
@@ -1997,7 +2135,8 @@
   }
 
   function buildExamPages(pages, result, assessment) {
-    var layoutPages = paginateExamItems(buildExamItems(pages, result), assessment && assessment.examFirstPageCapacity);
+    var layoutPages = paginateExamItems(buildExamItems(pages, result),
+      assessment && assessment.examFirstPageCapacity, result);
     return layoutPages.map(function (page, index) {
       return renderExamPaperPage(page, result, assessment, index, layoutPages.length);
     });
@@ -2094,6 +2233,7 @@
       if (window.MathJax && window.MathJax.startup && window.MathJax.startup.promise) await window.MathJax.startup.promise;
       if (window.MathJax && window.MathJax.typesetPromise) await window.MathJax.typesetPromise([elements.printRoot]);
       if (epoch !== renderEpoch) return false;
+      if (examLayout) fillWeightedExamAnswerLines(elements.printRoot, printableResult);
       updatePreviewSummary(assessment, result.version, elements.layoutSelect.value, paperPages.length);
       updatePreviewScale();
       currentModule = loadedModule;

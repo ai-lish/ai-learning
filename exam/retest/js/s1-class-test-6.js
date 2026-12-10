@@ -460,6 +460,7 @@
       id: ID, grade: 's1', gradeLabel: '中一級', subject: '數學科',
       name: '班測6 補測（選擇題）', formalName: '班測6（選擇題）',
       version: 'V' + number, academicYear: '2026-2027',
+      generalPaperHeaderParts: ['2026-2027', '中一數學', '班測 6（選擇題）'],
       defaultClass: '1A', durationMinutes: 25, totalMarks: 20,
       marks: clone(MARKS), marking: clone(MARKING), params: params, questions: questions,
       answers: answers, answerSteps: steps, paperPages: paperPages(items),
