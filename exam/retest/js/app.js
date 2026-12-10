@@ -494,7 +494,7 @@
       .replace(/\s+（/g, '（')
       .replace(/（\s+/g, '（')
       .trim();
-    var printable = Object.assign({}, result, { name: name });
+    var printable = Object.assign({}, result, { name: name, omitPaperTitleVersion: true });
     if (typeof result.instruction === 'string') {
       printable.instruction = removeFormalOnlyInstruction(result.instruction);
     }
@@ -1351,14 +1351,17 @@
       if (result.academicYear) titleParts.push(result.academicYear);
       titleParts.push(result.gradeLabel, result.subject, result.name);
     }
-    titleParts.push(language === 'en' ? '(' + result.version + ')' : '（' + result.version + '）');
+    var showTitleVersion = isAnswer || !result.omitPaperTitleVersion;
+    if (showTitleVersion) {
+      titleParts.push(language === 'en' ? '(' + result.version + ')' : '（' + result.version + '）');
+    }
     if (isAnswer) titleParts.push(language === 'en' ? 'Marking Scheme' : '評卷參考');
     var schoolName = paperSchoolName(assessment, elements.schoolInput.value, selectedSchool);
     if (elements.layoutSelect.value === 'general') {
       var headerText = language === 'en' ?
         (Array.isArray(result.generalPaperHeaderParts) ? joinPaperHeaderParts(schoolName, titleParts) :
           (schoolName ? schoolName + ' ' : '') + result.gradeLabel + ' ' + result.academicYear + ' ' + result.name +
-            ' (' + result.version + ')' + (isAnswer ? ' Marking Scheme' : '')) :
+            (showTitleVersion ? ' (' + result.version + ')' : '') + (isAnswer ? ' Marking Scheme' : '')) :
         joinPaperHeaderParts(schoolName, titleParts);
       header.appendChild(textElement('div', 'paper-title paper-title--combined', headerText));
     } else {
@@ -2077,12 +2080,13 @@
     var header = textElement('header', 'exam-paper-heading');
     var english = paperLanguageFor(assessment) === 'en';
     var compact = !!(assessment && assessment.compactExamHeader);
+    var titleVersion = result.omitPaperTitleVersion ? '' :
+      (english ? ' (' + result.version + ')' : '（' + result.version + '）');
     if (compact) header.className += ' exam-paper-heading--compact';
     var schoolName = paperSchoolName(assessment, elements.schoolInput.value, selectedSchool);
     header.appendChild(textElement('div', 'exam-paper-school', schoolName));
     if (compact) {
-      header.appendChild(textElement('div', 'exam-paper-name', english ?
-        result.name + ' (' + result.version + ')' : result.name + '（' + result.version + '）'));
+      header.appendChild(textElement('div', 'exam-paper-name', result.name + titleVersion));
       var compactCourse = english ?
         schoolYearFor(result) + ' ' + result.gradeLabel + ' ' + result.subject :
         schoolYearFor(result) + '　' + result.gradeLabel + '　' + result.subject;
@@ -2096,8 +2100,7 @@
       header.appendChild(textElement('div', 'exam-paper-course', english ?
         schoolYearFor(result) + ' ' + result.gradeLabel + ' ' + result.subject :
         schoolYearFor(result) + '　' + result.gradeLabel + '　' + result.subject));
-      header.appendChild(textElement('div', 'exam-paper-name', english ?
-        result.name + ' (' + result.version + ')' : result.name + '（' + result.version + '）'));
+      header.appendChild(textElement('div', 'exam-paper-name', result.name + titleVersion));
       header.appendChild(textElement('div', 'exam-paper-book-title', english ? 'Question-Answer Book' : '試題答題簿'));
       var limits = [];
       if (result.durationMinutes) limits.push(english ? 'Time allowed: ' + result.durationMinutes + ' minutes' : '限時：' + result.durationMinutes + ' 分鐘');
