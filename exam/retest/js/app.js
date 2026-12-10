@@ -316,6 +316,7 @@
       id: 's1-class-test-6', grade: 's1', gradeLabelKey: 'grade.s1',
       labelKey: 'assessment.s1class6.name', descriptionKey: 'assessment.s1class6.description', paperLanguage: 'zh',
       filenameClass: '1A', filenameShort: '班測6',
+      compactExamHeader: true, compactExamNoticeText: '', examFirstPageCapacity: 20.5, examMcPageFill: true,
       firstGeneratedVersion: 2,
       script: './js/s1-class-test-6.js', exportName: 'RetestS1ClassTest6'
     },
@@ -344,6 +345,7 @@
       id: 's4-class-test-6', grade: 's4', gradeLabelKey: 'grade.s4',
       labelKey: 'assessment.s4class6.name', descriptionKey: 'assessment.s4class6.description', paperLanguage: 'zh',
       filenameClass: '4CD3', filenameShort: '班測6',
+      compactExamHeader: true, compactExamNoticeText: '在預留空位作答，須詳細列出所有算式。', examFirstPageCapacity: 21.55,
       firstGeneratedVersion: 2,
       script: './js/s4-class-test-6.js', exportName: 'RetestS4ClassTest6'
     },
@@ -372,6 +374,9 @@
       id: 'm2-test-6', grade: 'm2', gradeLabelKey: 'grade.m2',
       labelKey: 'assessment.m2test6.name', descriptionKey: 'assessment.m2test6.description', paperLanguage: 'en',
       filenameClass: 'M2', filenameShort: 'Test6',
+      compactExamHeader: true,
+      compactExamNoticeText: 'Answer ALL questions in the spaces provided. Show all working; give exact answers unless otherwise specified.',
+      examFirstPageCapacity: 21.95,
       firstGeneratedVersion: 2,
       script: './js/m2-test-6.js', exportName: 'RetestM2Test6'
     }
@@ -1709,6 +1714,21 @@
         atomicGroup: 'multiple-choice-A'
       });
     }
+    if (result && result.id === 's1-class-test-6') {
+      for (var dependentIndex = 1; dependentIndex < withAnswerSheets.length; dependentIndex += 1) {
+        var dependentItem = withAnswerSheets[dependentIndex];
+        var dependentQuestion = (dependentItem.blocks || []).filter(function (block) {
+          return block.kind === 'question';
+        })[0];
+        if (!dependentItem.choiceRow || !dependentQuestion ||
+            !/^承上題/.test(String(dependentQuestion.text || '').trim())) continue;
+        var precedingItem = withAnswerSheets[dependentIndex - 1];
+        if (!precedingItem.choiceRow) continue;
+        var linkedGroup = 'multiple-choice-A-followup-' + precedingItem.questionNumber + '-' + dependentItem.questionNumber;
+        precedingItem.atomicGroup = linkedGroup;
+        dependentItem.atomicGroup = linkedGroup;
+      }
+    }
     var mergedItems = [];
     for (var mergedIndex = 0; mergedIndex < withAnswerSheets.length;) {
       var firstItem = withAnswerSheets[mergedIndex];
@@ -2056,18 +2076,34 @@
   function renderExamPaperHeader(result, assessment) {
     var header = textElement('header', 'exam-paper-heading');
     var english = paperLanguageFor(assessment) === 'en';
+    var compact = !!(assessment && assessment.compactExamHeader);
+    if (compact) header.className += ' exam-paper-heading--compact';
     var schoolName = paperSchoolName(assessment, elements.schoolInput.value, selectedSchool);
     header.appendChild(textElement('div', 'exam-paper-school', schoolName));
-    header.appendChild(textElement('div', 'exam-paper-course', english ?
-      schoolYearFor(result) + ' ' + result.gradeLabel + ' ' + result.subject :
-      schoolYearFor(result) + '　' + result.gradeLabel + '　' + result.subject));
-    header.appendChild(textElement('div', 'exam-paper-name', english ?
-      result.name + ' (' + result.version + ')' : result.name + '（' + result.version + '）'));
-    header.appendChild(textElement('div', 'exam-paper-book-title', english ? 'Question-Answer Book' : '試題答題簿'));
-    var limits = [];
-    if (result.durationMinutes) limits.push(english ? 'Time allowed: ' + result.durationMinutes + ' minutes' : '限時：' + result.durationMinutes + ' 分鐘');
-    limits.push(english ? 'Total marks: ' + result.totalMarks : '總分：' + result.totalMarks + ' 分');
-    header.appendChild(textElement('div', 'exam-paper-limits', limits.join(english ? ' · ' : '　')));
+    if (compact) {
+      header.appendChild(textElement('div', 'exam-paper-name', english ?
+        result.name + ' (' + result.version + ')' : result.name + '（' + result.version + '）'));
+      var compactCourse = english ?
+        schoolYearFor(result) + ' ' + result.gradeLabel + ' ' + result.subject :
+        schoolYearFor(result) + '　' + result.gradeLabel + '　' + result.subject;
+      var compactLimits = [];
+      if (result.durationMinutes) compactLimits.push(english ?
+        'Time allowed: ' + result.durationMinutes + ' minutes' : '限時：' + result.durationMinutes + ' 分鐘');
+      compactLimits.push(english ? 'Total marks: ' + result.totalMarks : '總分：' + result.totalMarks + ' 分');
+      header.appendChild(textElement('div', 'exam-paper-course exam-paper-course--compact',
+        compactCourse + (english ? ' · ' : '　') + compactLimits.join(english ? ' · ' : '　')));
+    } else {
+      header.appendChild(textElement('div', 'exam-paper-course', english ?
+        schoolYearFor(result) + ' ' + result.gradeLabel + ' ' + result.subject :
+        schoolYearFor(result) + '　' + result.gradeLabel + '　' + result.subject));
+      header.appendChild(textElement('div', 'exam-paper-name', english ?
+        result.name + ' (' + result.version + ')' : result.name + '（' + result.version + '）'));
+      header.appendChild(textElement('div', 'exam-paper-book-title', english ? 'Question-Answer Book' : '試題答題簿'));
+      var limits = [];
+      if (result.durationMinutes) limits.push(english ? 'Time allowed: ' + result.durationMinutes + ' minutes' : '限時：' + result.durationMinutes + ' 分鐘');
+      limits.push(english ? 'Total marks: ' + result.totalMarks : '總分：' + result.totalMarks + ' 分');
+      header.appendChild(textElement('div', 'exam-paper-limits', limits.join(english ? ' · ' : '　')));
+    }
 
     var studentGrid = textElement('div', 'exam-student-grid');
     var studentFields = english ? [
@@ -2087,6 +2123,10 @@
 
   function renderExamNotice(assessment) {
     var english = paperLanguageFor(assessment) === 'en';
+    if (assessment && assessment.compactExamHeader) {
+      var compactText = String(assessment.compactExamNoticeText || '');
+      return compactText ? textElement('p', 'exam-candidate-notice exam-candidate-notice--compact', compactText) : null;
+    }
     var notice = textElement('section', 'exam-candidate-notice');
     notice.appendChild(textElement('h2', '', english ? 'INSTRUCTIONS' : '考生須知'));
     var list = document.createElement('ol');
@@ -2107,7 +2147,10 @@
     var english = paperLanguageFor(assessment) === 'en';
     var section = textElement('section', 'print-page exam-page exam-format-page' + (pageIndex === 0 ? ' exam-format-page--first' : ''));
     var printableArea = textElement('div', 'exam-printable-area');
-    var answerArea = textElement('div', 'exam-answer-area');
+    var spreadMultipleChoicePage = assessment && assessment.examMcPageFill &&
+      page.items.some(function (unit) { return !!unit.choiceRow; });
+    var answerArea = textElement('div', 'exam-answer-area' +
+      (spreadMultipleChoicePage ? ' exam-answer-area--spread-mc' : ''));
     answerArea.setAttribute('aria-label', english ? 'Question-answer area' : '試題答題範圍');
     var boundaryText = english ? EXAM_BOUNDARY_TEXT_EN : EXAM_BOUNDARY_TEXT;
     var sideBoundaryClass = 'exam-boundary-note' + (english ? ' exam-boundary-note--english' : '');
@@ -2115,7 +2158,8 @@
     answerArea.appendChild(textElement('span', sideBoundaryClass + ' exam-boundary-note--right', boundaryText));
     if (pageIndex === 0) {
       answerArea.appendChild(renderExamPaperHeader(result, assessment));
-      answerArea.appendChild(renderExamNotice(assessment));
+      var notice = renderExamNotice(assessment);
+      if (notice) answerArea.appendChild(notice);
     }
     if (page.continuationHeading) answerArea.appendChild(textElement('div', 'exam-section-heading', page.continuationHeading));
     if (page.questionContinuation && english) {
