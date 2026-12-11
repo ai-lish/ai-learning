@@ -460,6 +460,7 @@
       generalPaperHeaderParts: ['S4 M2', '2026-27 2nd term', 'Test 6'],
       generalPaperInstruction: 'Time allowed: 35 minutes. Show all working. Unless otherwise specified, give exact answers.',
       publicExamAnswerSpace: 'weighted-page-fill',
+      publicExamAnswerGrouping: 'whole-question',
       totalMarks: TOTAL_MARKS, marks: clone(MARKS), marking: clone(MARKING),
       params: Object.assign({}, clone(params), versionNumber > 1 ? { variationTypes: variationTypes } : {}),
       questions: questions, answers: answers, answerSteps: steps, paperPages: paper.pages,

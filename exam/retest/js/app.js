@@ -91,6 +91,7 @@
       'field.school': '學校名稱',
       'version.help.none': '請先選擇補測；可輸入 V1、V2… 或 V12。',
       'version.help.selected': '可輸入 V1、V2… 或 V12。V1–V{fixedThrough} 沿用已派發題目，V{generated} 起按補測代號及版本固定生成。',
+      'version.formalWarning': '正式測驗目前版本為 {version}；原卷為 V1。',
       'school.help': '可搜尋中英文名稱或部分字眼；沒有建議時仍可自行輸入，最多 120 字。',
       'layout.general': '一般版式',
       'layout.exam': '公開試版式（試題答題簿）',
@@ -225,6 +226,7 @@
       'field.school': 'School name',
       'version.help.none': 'Choose a retest first. Enter a version such as V1, V2 or V12.',
       'version.help.selected': 'Enter V1, V2 or V12. V1–V{fixedThrough} use the issued questions; V{generated} and later are generated deterministically from the retest ID and version.',
+      'version.formalWarning': 'The formal test is set to {version}; the original paper is V1.',
       'school.help': 'Search Chinese or English names, including partial text. If there is no suggestion, enter any school name (up to 120 characters).',
       'layout.general': 'General layout',
       'layout.exam': 'Public-exam layout (Question-Answer Book)',
@@ -568,6 +570,7 @@
     if (persist) {
       try { localStorage.setItem(UI_LANGUAGE_STORAGE_KEY, currentLanguage); } catch (error) { /* language remains available for this page */ }
     }
+    updateFormalVersionWarning();
     if (!elements.assessmentSelect) return;
     var selectedAssessment = elements.assessmentSelect.value;
     renderCatalog();
@@ -911,6 +914,17 @@
     elements.previewSummary.textContent = [assessmentName(assessment), version || translate('preview.versionUnknown'), layoutLabel, pageLabel].join(' · ');
   }
 
+  function updateFormalVersionWarning() {
+    var warning = elements.formalVersionWarning;
+    if (!warning) return;
+    var version = elements.versionInput ? elements.versionInput.value.trim() : '';
+    var showWarning = elements.seriesSelect && elements.seriesSelect.value === 'formal' && version !== 'V1';
+    warning.hidden = !showWarning;
+    warning.textContent = showWarning ? translate('version.formalWarning', {
+      version: version || translate('preview.versionUnknown')
+    }) : '';
+  }
+
   function updatePreviewScale() {
     if (!elements.printRoot || !elements.previewSection) return;
     var useTwoColumns = window.matchMedia && window.matchMedia('(min-width: 1100px)').matches;
@@ -1002,6 +1016,10 @@
     var candidate = firstGeneratedVersion;
     while (used.has(candidate)) candidate += 1;
     return 'V' + candidate;
+  }
+
+  function defaultVersionForSeries(assessmentId, series) {
+    return series === 'formal' ? 'V1' : recommendationFor(assessmentId);
   }
 
   function updateRecommendation() {
@@ -1509,9 +1527,20 @@
 
   function estimateExamUnitHeight(unit) {
     var height = unit.headingBefore ? 0.68 : 0;
-    (unit.blocks || []).forEach(function (block) { height += estimateBlockHeight(block); });
+    (unit.blocks || []).forEach(function (block) {
+      if (block.kind === 'choices' && unit.verticalChoices) {
+        var optionLines = (block.options || []).reduce(function (sum, option) {
+          var plainOption = String(option).replace(/\\[A-Za-z]+/g, 'x').replace(/[{}$]/g, '');
+          return sum + Math.max(1, Math.ceil(plainOption.length / 42));
+        }, 0);
+        height += Math.max(1, optionLines) * 0.6;
+      } else height += estimateBlockHeight(block);
+    });
     if (unit.lineCount) height += unit.lineCount * 0.77;
     height += 0.05;
+    // Four vertically stacked choices need a conservative page-packing slot;
+    // this affects only s1-class-test-6, not their rendered height.
+    if (unit.verticalChoices) height = Math.max(height, 4.1);
     return height;
   }
 
@@ -1527,6 +1556,15 @@
     var pendingHeading = '';
     var pendingFrontMatter = [];
     var weightedExamAnswerSpace = result && result.publicExamAnswerSpace === 'weighted-page-fill';
+    var wholeQuestionAnswerGrouping = result && result.publicExamAnswerGrouping === 'whole-question';
+    var verticalMultipleChoice = result && result.publicExamChoiceLayout === 'vertical';
+    var omitMultipleChoiceAnswerSheet = !!(result && result.omitMultipleChoiceAnswerSheet);
+    var publicPageBreakQuestions = result && Array.isArray(result.publicExamPageBreakBeforeQuestions) ?
+      result.publicExamPageBreakBeforeQuestions.map(String) : [];
+
+    function startsPublicPage(questionNumber) {
+      return publicPageBreakQuestions.indexOf(String(questionNumber)) >= 0;
+    }
 
     function publicAnswerSpace(block) {
       var group = String(block && block.blankCmGroup || '');
@@ -1555,10 +1593,11 @@
           part: part,
           hasSectionHeading: !!seenPartHeading[part],
           questionNumber: questionNumber,
-          pageBreakBefore: !!question.pageBreakBefore,
+          pageBreakBefore: !!question.pageBreakBefore || startsPublicPage(questionNumber),
           blocks: blocks.filter(function (block) { return block.kind !== 'spacer'; }),
           lineCount: lineCount,
           choiceRow: choiceBlock ? questionNumber : '',
+          verticalChoices: choiceBlock && verticalMultipleChoice,
           atomicGroup: choiceBlock ? 'multiple-choice-' + part +
             (result.id === 's1-class-test-6' ? '-' + questionNumber : '') :
               (answerSpace ? 'weighted-answer-' + answerSpace.group : '')
@@ -1623,7 +1662,7 @@
           part: part,
           hasSectionHeading: !!seenPartHeading[part],
           questionNumber: questionNumber,
-          pageBreakBefore: sequenceIndex === 0 && !!question.pageBreakBefore,
+          pageBreakBefore: sequenceIndex === 0 && (!!question.pageBreakBefore || startsPublicPage(questionNumber)),
           continuation: sequenceIndex > 0 || separateFirstAnswer,
           blocks: currentBlocks,
           lineCount: publicAnswerSpace(subquestion) ? 2 : (customRows != null ? customRows :
@@ -1645,7 +1684,7 @@
       });
     }
 
-    (pages || []).forEach(function (page) {
+    (pages || []).forEach(function (page, pageIndex) {
       var blocks = page.blocks || [];
       for (var index = 0; index < blocks.length;) {
         var block = blocks[index];
@@ -1679,7 +1718,11 @@
           questionBlocks.push(blocks[index]);
           index += 1;
         }
+        var questionItemStart = items.length;
         pushQuestionUnits(questionBlocks, block);
+        if (wholeQuestionAnswerGrouping) {
+          items.slice(questionItemStart).forEach(function (item) { item.sourcePageIndex = pageIndex; });
+        }
       }
     });
 
@@ -1701,13 +1744,13 @@
           estimatedHeight: 0.7 + multipleChoiceRows.length * 0.82,
           atomicGroup: 'multiple-choice-A'
         };
-        withAnswerSheets.push(answerSheet);
+        if (!omitMultipleChoiceAnswerSheet) withAnswerSheets.push(answerSheet);
         multipleChoiceRows = [];
       }
       withAnswerSheets.push(item);
     });
     if (multipleChoiceRows.length) {
-      withAnswerSheets.push({
+      if (!omitMultipleChoiceAnswerSheet) withAnswerSheets.push({
         kind: 'multipleChoiceAnswerSheet',
         part: 'A',
         rows: multipleChoiceRows.slice(),
@@ -1735,7 +1778,7 @@
     var mergedItems = [];
     for (var mergedIndex = 0; mergedIndex < withAnswerSheets.length;) {
       var firstItem = withAnswerSheets[mergedIndex];
-      if (!firstItem.questionNumber || firstItem.atomicGroup ||
+      if (!firstItem.questionNumber || (!wholeQuestionAnswerGrouping && firstItem.atomicGroup) ||
           (firstItem.kind !== 'question' && firstItem.kind !== 'subquestion')) {
         mergedItems.push(firstItem);
         mergedIndex += 1;
@@ -1745,13 +1788,13 @@
       var nextItemIndex = mergedIndex + 1;
       while (nextItemIndex < withAnswerSheets.length) {
         var nextItem = withAnswerSheets[nextItemIndex];
-        if (!nextItem.questionNumber || nextItem.atomicGroup ||
+        if (!nextItem.questionNumber || (!wholeQuestionAnswerGrouping && nextItem.atomicGroup) ||
             (nextItem.kind !== 'question' && nextItem.kind !== 'subquestion') ||
             nextItem.questionNumber !== firstItem.questionNumber) break;
         sameQuestion.push(nextItem);
         nextItemIndex += 1;
       }
-      if (sameQuestion.length === 1) mergedItems.push(firstItem);
+      if (sameQuestion.length === 1 && !wholeQuestionAnswerGrouping) mergedItems.push(firstItem);
       else {
         var combined = Object.assign({}, firstItem, {
           kind: 'question',
@@ -1760,14 +1803,37 @@
           mergedAnswerGroup: true,
           continuation: false
         });
+        if (wholeQuestionAnswerGrouping) {
+          combined.answerSpaceGroup = 'question-' + firstItem.questionNumber;
+          combined.answerSpaceWeight = 0;
+          combined.atomicGroup = 'whole-question-' + firstItem.questionNumber;
+          combined.sourcePageIndex = firstItem.sourcePageIndex;
+          combined.sourcePageEndIndex = firstItem.sourcePageIndex;
+        }
         sameQuestion.forEach(function (unit) {
           combined.blocks = combined.blocks.concat(unit.blocks || []);
           combined.lineCount += Number(unit.lineCount) || 0;
+          if (wholeQuestionAnswerGrouping) {
+            combined.answerSpaceWeight += Number(unit.answerSpaceWeight) || 0;
+            combined.sourcePageEndIndex = Math.max(combined.sourcePageEndIndex, Number(unit.sourcePageIndex) || 0);
+          }
         });
         combined.estimatedHeight = estimateExamUnitHeight(combined);
         mergedItems.push(combined);
       }
       mergedIndex += sameQuestion.length;
+    }
+    if (wholeQuestionAnswerGrouping) {
+      for (var boundaryIndex = 1; boundaryIndex < mergedItems.length; boundaryIndex += 1) {
+        var previousQuestion = mergedItems[boundaryIndex - 1];
+        var nextQuestion = mergedItems[boundaryIndex];
+        if (previousQuestion.questionNumber && nextQuestion.questionNumber &&
+            previousQuestion.sourcePageEndIndex > previousQuestion.sourcePageIndex &&
+            nextQuestion.sourcePageIndex === previousQuestion.sourcePageEndIndex &&
+            nextQuestion.questionNumber !== previousQuestion.questionNumber) {
+          nextQuestion.pageBreakBefore = true;
+        }
+      }
     }
     return mergedItems;
   }
@@ -1987,7 +2053,7 @@
 
   function renderExamUnit(unit, result, assessment) {
     if (unit.kind === 'multipleChoiceAnswerSheet') return renderMultipleChoiceAnswerSheet(unit.rows, assessment);
-    var wrapper = textElement('div', 'exam-question-unit');
+    var wrapper = textElement('div', 'exam-question-unit' + (unit.verticalChoices ? ' exam-question-unit--vertical-choices' : ''));
     if (unit.answerSpaceGroup) {
       wrapper.dataset.answerSpaceGroup = unit.answerSpaceGroup;
       wrapper.dataset.answerSpaceWeight = String(unit.answerSpaceWeight || 0);
@@ -2153,7 +2219,8 @@
     var spreadMultipleChoicePage = assessment && assessment.examMcPageFill &&
       page.items.some(function (unit) { return !!unit.choiceRow; });
     var answerArea = textElement('div', 'exam-answer-area' +
-      (spreadMultipleChoicePage ? ' exam-answer-area--spread-mc' : ''));
+      (spreadMultipleChoicePage ? ' exam-answer-area--spread-mc' : '') +
+      (spreadMultipleChoicePage && result.publicExamChoiceLayout === 'vertical' ? ' exam-answer-area--spread-mc-vertical' : ''));
     answerArea.setAttribute('aria-label', english ? 'Question-answer area' : '試題答題範圍');
     var boundaryText = english ? EXAM_BOUNDARY_TEXT_EN : EXAM_BOUNDARY_TEXT;
     var sideBoundaryClass = 'exam-boundary-note' + (english ? ' exam-boundary-note--english' : '');
@@ -2226,6 +2293,7 @@
     var assessment = assessmentById(elements.assessmentSelect.value);
     currentResult = null;
     setPrintButtonState(false);
+    updateFormalVersionWarning();
     var examLayout = elements.layoutSelect.value === 'exam';
     elements.printRoot.dataset.layout = examLayout ? 'exam' : 'general';
     elements.previewSection.classList.toggle('preview-section--exam-layout', examLayout);
@@ -2409,7 +2477,7 @@
     elements.assessmentSelect.value = target;
     updateSchoolDefaultForAssessment(target);
     updateVersionHelp(target);
-    elements.versionInput.value = recommendationFor(target);
+    elements.versionInput.value = defaultVersionForSeries(target, elements.seriesSelect.value);
     updateRecommendation();
     refreshPreview();
     elements.generator.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -2472,7 +2540,7 @@
       var assessmentId = elements.assessmentSelect.value;
       updateSchoolDefaultForAssessment(assessmentId);
       updateVersionHelp(assessmentId);
-      if (assessmentId) elements.versionInput.value = recommendationFor(assessmentId);
+      if (assessmentId) elements.versionInput.value = defaultVersionForSeries(assessmentId, elements.seriesSelect.value);
       refreshPreview();
     });
     elements.dateInput.addEventListener('change', refreshPreview);
@@ -2480,6 +2548,7 @@
     elements.layoutSelect.addEventListener('change', refreshPreview);
     elements.seriesSelect.addEventListener('change', function () {
       updatePaperActionLabel();
+      elements.versionInput.value = defaultVersionForSeries(elements.assessmentSelect.value, elements.seriesSelect.value);
       refreshPreview();
     });
     elements.newVersionButton.addEventListener('click', function () { generateAnotherVersion(); });
@@ -2555,7 +2624,7 @@
       catalogS1: 'catalog-s1', catalogS4: 'catalog-s4', catalogM2: 'catalog-m2',
       catalogM2Empty: 'catalog-m2-empty', assessmentSelect: 'assessment-select',
       dateInput: 'date-input', versionInput: 'version-input', versionHelp: 'version-help', layoutSelect: 'layout-select',
-      seriesSelect: 'series-select',
+      seriesSelect: 'series-select', formalVersionWarning: 'formal-version-warning',
       schoolInput: 'school-input', newVersionButton: 'new-version-button', previewSection: 'preview-section',
       schoolSuggestions: 'school-suggestions', nextVersion: 'next-version',
       selectionStatus: 'selection-status', printRoot: 'print-root', historyList: 'history-list',

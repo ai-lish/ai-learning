@@ -397,7 +397,8 @@
     return { id: ID, grade: 's4', gradeLabel: '中四', subject: '數學', name: '4CD3 班測6 補測（多項式及分式）',
       version: 'V' + versionNumber, academicYear: '2026-2027', defaultClass: '4CD3', durationMinutes: 25,
       generalPaperHeaderParts: ['2026-2027', '中四數學', '班測 6（Ch4.5–4.6 及考試卷一 Q23）'],
-      publicExamAnswerSpace: 'weighted-page-fill', suppressSectionContinuation: true,
+      publicExamAnswerSpace: 'weighted-page-fill', publicExamAnswerGrouping: 'whole-question',
+      suppressSectionContinuation: true,
       totalMarks: TOTAL_MARKS, marks: clone(MARKS), marking: clone(MARKING), params: Object.assign({}, params, { variationTypes: variationTypes }),
       questions: q, answers: answers, answerSteps: steps, paperPages: paper.pages, answerPages: answerPages(steps),
       pageCount: 4, markingTotals: totals, answerSpaceAllocations: paper.allocations };
