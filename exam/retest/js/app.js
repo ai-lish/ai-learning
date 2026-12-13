@@ -92,6 +92,10 @@
       'version.help.none': '請先選擇補測；可輸入 V1、V2… 或 V12。',
       'version.help.selected': '可輸入 V1、V2… 或 V12。V1–V{fixedThrough} 沿用已派發題目，V{generated} 起按補測代號及版本固定生成。',
       'version.formalWarning': '正式測驗目前版本為 {version}；原卷為 V1。',
+      'version.randomFallback': '未能抽到合適版本，已改用順序建議 {version}。此提示不會列印。',
+      'version.limitWarning': '此卷最高支援 V{maximum}；超出時不會生成或列印。',
+      'status.versionLimit': '版本超出範圍；此卷最高支援 V{maximum}，尚未生成。',
+      'placeholder.versionLimit': '版本超出可生成範圍。',
       'school.help': '可搜尋中英文名稱或部分字眼；沒有建議時仍可自行輸入，最多 120 字。',
       'layout.general': '一般版式',
       'layout.exam': '公開試版式（試題答題簿）',
@@ -120,6 +124,7 @@
       'action.answers': '列印答案',
       'action.practice': '匯出練習',
       'action.newVersion': '再出一份',
+      'action.randomVersion': '重新抽版本',
       'action.practiceNote': '「匯出練習」會同時列印試卷及答案頁。',
       'settings.aria': '出卷設定及列印記錄',
       'history.eyebrow': '列印記錄',
@@ -227,6 +232,10 @@
       'version.help.none': 'Choose a retest first. Enter a version such as V1, V2 or V12.',
       'version.help.selected': 'Enter V1, V2 or V12. V1–V{fixedThrough} use the issued questions; V{generated} and later are generated deterministically from the retest ID and version.',
       'version.formalWarning': 'The formal test is set to {version}; the original paper is V1.',
+      'version.randomFallback': 'A suitable version could not be drawn; using the sequential suggestion {version}. This note will not print.',
+      'version.limitWarning': 'This paper supports up to V{maximum}; versions above that will not be generated or printed.',
+      'status.versionLimit': 'Version is out of range; this paper supports up to V{maximum} and was not generated.',
+      'placeholder.versionLimit': 'This version is outside the supported generation range.',
       'school.help': 'Search Chinese or English names, including partial text. If there is no suggestion, enter any school name (up to 120 characters).',
       'layout.general': 'General layout',
       'layout.exam': 'Public-exam layout (Question-Answer Book)',
@@ -255,6 +264,7 @@
       'action.answers': 'Print answers',
       'action.practice': 'Export practice copy',
       'action.newVersion': 'Generate another version',
+      'action.randomVersion': 'Draw another version',
       'action.practiceNote': 'Export practice copy prints the paper and answer pages together.',
       'settings.aria': 'Paper settings and print history',
       'history.eyebrow': 'Print history',
@@ -348,7 +358,7 @@
       labelKey: 'assessment.s4class6.name', descriptionKey: 'assessment.s4class6.description', paperLanguage: 'zh',
       filenameClass: '4CD3', filenameShort: '班測6',
       compactExamHeader: true, compactExamNoticeText: '在預留空位作答，須詳細列出所有算式。', examFirstPageCapacity: 21.55,
-      firstGeneratedVersion: 2,
+      firstGeneratedVersion: 2, reservedVersions: ['V1', 'V2'],
       script: './js/s4-class-test-6.js', exportName: 'RetestS4ClassTest6'
     },
     {
@@ -369,7 +379,7 @@
       id: 'm2-test-5', grade: 'm2', gradeLabelKey: 'grade.m2',
       labelKey: 'assessment.m2test5.name', descriptionKey: 'assessment.m2test5.description', paperLanguage: 'en',
       filenameClass: 'M2', filenameShort: 'Test5',
-      firstGeneratedVersion: 2,
+      firstGeneratedVersion: 2, maxVersion: 41,
       script: './js/m2-test-5.js', exportName: 'RetestM2Test5'
     },
     {
@@ -379,7 +389,7 @@
       compactExamHeader: true,
       compactExamNoticeText: 'Answer ALL questions in the spaces provided. Show all working; give exact answers unless otherwise specified.',
       examFirstPageCapacity: 21.95,
-      firstGeneratedVersion: 2,
+      firstGeneratedVersion: 2, reservedVersions: ['V1'],
       script: './js/m2-test-6.js', exportName: 'RetestM2Test6'
     }
   ];
@@ -405,6 +415,9 @@
   var pendingCloudWrites = Object.create(null);
   var cloudWrittenTimestamps = Object.create(null);
   var renderEpoch = 0;
+  var versionChoiceEpoch = 0;
+  var randomVersionFallbackUsed = false;
+  var questionVariationCache = Object.create(null);
   var mathJaxFailed = false;
   var originalDocumentTitle = document.title;
   var printTitleFallbackTimer = null;
@@ -571,6 +584,8 @@
       try { localStorage.setItem(UI_LANGUAGE_STORAGE_KEY, currentLanguage); } catch (error) { /* language remains available for this page */ }
     }
     updateFormalVersionWarning();
+    updateVersionLimitWarning();
+    updateRandomVersionControl();
     if (!elements.assessmentSelect) return;
     var selectedAssessment = elements.assessmentSelect.value;
     renderCatalog();
@@ -925,6 +940,16 @@
     }) : '';
   }
 
+  function updateVersionLimitWarning() {
+    var warning = elements.versionLimitWarning;
+    if (!warning) return;
+    var assessment = assessmentById(elements.assessmentSelect ? elements.assessmentSelect.value : '');
+    var version = elements.versionInput ? elements.versionInput.value.trim() : '';
+    var showWarning = !!assessment && versionExceedsMaximum(assessment, version);
+    warning.hidden = !showWarning;
+    warning.textContent = showWarning ? translate('version.limitWarning', { maximum: assessment.maxVersion }) : '';
+  }
+
   function updatePreviewScale() {
     if (!elements.printRoot || !elements.previewSection) return;
     var useTwoColumns = window.matchMedia && window.matchMedia('(min-width: 1100px)').matches;
@@ -1018,8 +1043,289 @@
     return 'V' + candidate;
   }
 
+  function serializedQuestionAnswerContent(result) {
+    return JSON.stringify({
+      paperPages: result && Array.isArray(result.paperPages) ? result.paperPages : [],
+      answers: result && result.answers ? result.answers : {},
+      answerPages: result && Array.isArray(result.answerPages) ? result.answerPages : []
+    });
+  }
+
+  function questionTextSignaturesForResult(result) {
+    var questionParts = Object.create(null);
+    var currentQuestionNumber = '';
+
+    function normalizeText(value) {
+      return String(value == null ? '' : value).replace(/\s+/g, ' ').trim();
+    }
+
+    function structuredText(value) {
+      if (value == null) return '';
+      if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
+        return normalizeText(value);
+      }
+      if (Array.isArray(value)) return value.map(structuredText).join(' | ');
+      if (typeof value === 'object') {
+        return Object.keys(value).sort().map(function (key) {
+          return key + ':' + structuredText(value[key]);
+        }).join(' | ');
+      }
+      return '';
+    }
+
+    function append(number, value) {
+      if (!number) return;
+      var key = String(number);
+      if (!questionParts[key]) questionParts[key] = [];
+      questionParts[key].push(value);
+    }
+
+    (result && Array.isArray(result.paperPages) ? result.paperPages : []).forEach(function (page) {
+      (page && Array.isArray(page.blocks) ? page.blocks : []).forEach(function (block) {
+        if (!block || typeof block !== 'object') return;
+        if (block.kind === 'question' || block.kind === 'subquestion') {
+          var number = String(block.number || currentQuestionNumber || '');
+          if (number) currentQuestionNumber = number;
+          append(number, JSON.stringify({
+            kind: block.kind,
+            label: block.kind === 'subquestion' ? normalizeText(block.label) : '',
+            text: normalizeText(block.text),
+            math: normalizeText(block.math),
+            followupMath: normalizeText(block.followupMath)
+          }));
+        } else if ((block.kind === 'choices' || block.kind === 'table') && currentQuestionNumber) {
+          append(currentQuestionNumber, JSON.stringify({
+            kind: block.kind,
+            options: block.kind === 'choices' ? structuredText(block.options) : '',
+            table: block.kind === 'table' ? structuredText({
+              caption: block.caption,
+              headers: block.headers,
+              rows: block.rows,
+              columns: block.columns,
+              cells: block.cells,
+              data: block.data,
+              text: block.text
+            }) : ''
+          }));
+        }
+      });
+    });
+
+    var signatures = Object.create(null);
+    Object.keys(questionParts).forEach(function (number) {
+      signatures[number] = JSON.stringify(questionParts[number]);
+    });
+    return signatures;
+  }
+
+  function contentFingerprintForResult(result) {
+    var serialized = serializedQuestionAnswerContent(result);
+    var hash = 2166136261;
+    for (var index = 0; index < serialized.length; index += 1) {
+      hash ^= serialized.charCodeAt(index);
+      hash = Math.imul(hash, 16777619);
+    }
+    return ('00000000' + (hash >>> 0).toString(16)).slice(-8);
+  }
+
+  function randomVersionBounds(assessment) {
+    var firstGeneratedVersion = assessment ? Number(assessment.firstGeneratedVersion) || 1 : 1;
+    var configuredMaximum = assessment ? Number(assessment.maxVersion) : NaN;
+    if (Number.isSafeInteger(configuredMaximum) && configuredMaximum >= firstGeneratedVersion) {
+      return { minimum: firstGeneratedVersion, maximum: configuredMaximum };
+    }
+    return { minimum: 100, maximum: 999 };
+  }
+
+  function randomRetestVersionOffset(rangeSize) {
+    var range = Number.isSafeInteger(rangeSize) && rangeSize > 0 ? rangeSize : 900;
+    var cryptoObject = typeof window !== 'undefined' ? window.crypto : null;
+    if (cryptoObject && typeof cryptoObject.getRandomValues === 'function' && typeof Uint32Array === 'function') {
+      try {
+        var sample = new Uint32Array(1);
+        var sourceRange = 0x100000000;
+        var limit = Math.floor(sourceRange / range) * range;
+        do { cryptoObject.getRandomValues(sample); } while (sample[0] >= limit);
+        return sample[0] % range;
+      } catch (error) { /* an unavailable crypto source uses the documented fallback */ }
+    }
+    return Math.floor(Math.random() * range);
+  }
+
+  function varyingQuestionNumbersForAssessment(assessment, module, resultsByVersion) {
+    var bounds = randomVersionBounds(assessment);
+    var cacheKey = String(assessment.id) + ':' + bounds.minimum + ':' + bounds.maximum;
+    if (Array.isArray(questionVariationCache[cacheKey])) {
+      if (resultsByVersion) {
+        for (var cachedVersion = bounds.minimum; cachedVersion <= bounds.maximum; cachedVersion += 1) {
+          resultsByVersion[cachedVersion] = module.generate('V' + cachedVersion);
+        }
+      }
+      return new Set(questionVariationCache[cacheKey]);
+    }
+    var baseline = null;
+    var varying = new Set();
+    for (var versionNumber = bounds.minimum; versionNumber <= bounds.maximum; versionNumber += 1) {
+      var result;
+      var signatures;
+      try {
+        result = module.generate('V' + versionNumber);
+        if (resultsByVersion) resultsByVersion[versionNumber] = result;
+        signatures = questionTextSignaturesForResult(result);
+      }
+      catch (error) {
+        // A range containing an invalid version cannot prove that a question is invariant.
+        if (baseline) Object.keys(baseline).forEach(function (questionNumber) { varying.add(questionNumber); });
+        break;
+      }
+      if (!baseline) {
+        baseline = signatures;
+        continue;
+      }
+      var questionNumbers = new Set(Object.keys(baseline).concat(Object.keys(signatures)));
+      questionNumbers.forEach(function (questionNumber) {
+        if (baseline[questionNumber] !== signatures[questionNumber]) varying.add(questionNumber);
+      });
+    }
+    var values = Array.from(varying);
+    questionVariationCache[cacheKey] = values;
+    return new Set(values);
+  }
+
+  function versionExceedsMaximum(assessment, version) {
+    var maximum = assessment ? Number(assessment.maxVersion) : NaN;
+    var match = /^V([1-9][0-9]*)$/i.exec(String(version || '').trim());
+    if (!Number.isSafeInteger(maximum) || !match) return false;
+    var digits = match[1];
+    var maximumDigits = String(maximum);
+    return digits.length > maximumDigits.length ||
+      (digits.length === maximumDigits.length && digits > maximumDigits);
+  }
+
+  function randomVersionCandidateAllowed(assessment, versionNumber, module, usedVersions, existingContent,
+      reservedQuestionContent, varyingQuestionNumbers, candidateResult) {
+    if (usedVersions.has(versionNumber)) return false;
+    var candidate = candidateResult;
+    if (!candidate) {
+      try { candidate = module.generate('V' + versionNumber); }
+      catch (error) { return false; }
+    }
+    if (existingContent.has(serializedQuestionAnswerContent(candidate))) return false;
+    var signatures = questionTextSignaturesForResult(candidate);
+    return !Array.from(varyingQuestionNumbers).some(function (questionNumber) {
+      var blocked = reservedQuestionContent.get(questionNumber);
+      return blocked && blocked.has(signatures[questionNumber]);
+    });
+  }
+
+  function chooseRandomRetestVersion(assessment, module, records, nextOffset, sequentialRecommendation, currentVersion) {
+    var used = new Set();
+    var questionBlockedVersions = new Set();
+    var firstGeneratedVersion = assessment ? Number(assessment.firstGeneratedVersion) || 1 : 1;
+    var bounds = randomVersionBounds(assessment);
+    var rangeSize = bounds.maximum - bounds.minimum + 1;
+    for (var fixedVersion = 1; fixedVersion < firstGeneratedVersion; fixedVersion += 1) {
+      used.add(fixedVersion);
+      questionBlockedVersions.add(fixedVersion);
+    }
+    (assessment && Array.isArray(assessment.reservedVersions) ? assessment.reservedVersions : []).forEach(function (value) {
+      var reservedMatch = String(value).match(/^V?([1-9][0-9]*)$/i);
+      if (reservedMatch) {
+        var reservedVersion = Number(reservedMatch[1]);
+        used.add(reservedVersion);
+        questionBlockedVersions.add(reservedVersion);
+      }
+    });
+    (records || []).forEach(function (record) {
+      if (!record || record.assessmentId !== assessment.id) return;
+      var historyMatch = String(record.version || '').match(/^V([1-9][0-9]*)$/i);
+      if (historyMatch) used.add(Number(historyMatch[1]));
+    });
+    var currentMatch = /^V([1-9][0-9]*)$/i.exec(String(currentVersion || ''));
+    if (currentMatch) used.add(Number(currentMatch[1]));
+
+    var existingContent = new Set();
+    used.forEach(function (versionNumber) {
+      if (versionNumber > Number(assessment.maxVersion || Infinity)) return;
+      try { existingContent.add(serializedQuestionAnswerContent(module.generate('V' + versionNumber))); }
+      catch (error) { /* invalid historic/manual versions do not block generation */ }
+    });
+    var varyingQuestionNumbers = varyingQuestionNumbersForAssessment(assessment, module);
+    var reservedQuestionContent = new Map();
+    questionBlockedVersions.forEach(function (versionNumber) {
+      if (versionNumber > Number(assessment.maxVersion || Infinity)) return;
+      try {
+        var questionSignatures = questionTextSignaturesForResult(module.generate('V' + versionNumber));
+        Object.keys(questionSignatures).forEach(function (questionNumber) {
+          if (!varyingQuestionNumbers.has(questionNumber)) return;
+          if (!reservedQuestionContent.has(questionNumber)) reservedQuestionContent.set(questionNumber, new Set());
+          reservedQuestionContent.get(questionNumber).add(questionSignatures[questionNumber]);
+        });
+      } catch (error) { /* unsupported versions are not treated as reserved content */ }
+    });
+    if (rangeSize < 1) {
+      return {
+        version: typeof sequentialRecommendation === 'function' ? sequentialRecommendation() : sequentialRecommendation,
+        fallback: true,
+        attempts: 50
+      };
+    }
+    for (var attempt = 1; attempt <= 50; attempt += 1) {
+      var offset = typeof nextOffset === 'function' ? nextOffset(rangeSize) : randomRetestVersionOffset(rangeSize);
+      if (!Number.isInteger(offset) || offset < 0 || offset >= rangeSize) continue;
+      var candidateNumber = bounds.minimum + offset;
+      if (randomVersionCandidateAllowed(assessment, candidateNumber, module, used, existingContent,
+          reservedQuestionContent, varyingQuestionNumbers)) {
+        return { version: 'V' + candidateNumber, fallback: false, attempts: attempt };
+      }
+    }
+    return {
+      version: typeof sequentialRecommendation === 'function' ? sequentialRecommendation() : sequentialRecommendation,
+      fallback: true,
+      attempts: 50
+    };
+  }
+
   function defaultVersionForSeries(assessmentId, series) {
     return series === 'formal' ? 'V1' : recommendationFor(assessmentId);
+  }
+
+  function updateRandomVersionControl() {
+    if (!elements.randomVersionButton || !elements.randomVersionNote) return;
+    var isRetest = elements.seriesSelect && elements.seriesSelect.value === 'retest';
+    var hasAssessment = elements.assessmentSelect && !!elements.assessmentSelect.value;
+    elements.randomVersionButton.hidden = !isRetest || !hasAssessment;
+    elements.randomVersionButton.disabled = !isRetest || !hasAssessment;
+    elements.randomVersionNote.hidden = !isRetest || !randomVersionFallbackUsed;
+    elements.randomVersionNote.textContent = randomVersionFallbackUsed ? translate('version.randomFallback', {
+      version: elements.versionInput ? elements.versionInput.value : recommendationFor(elements.assessmentSelect.value)
+    }) : '';
+  }
+
+  async function assignDefaultVersion(assessmentId, series, avoidCurrentVersion) {
+    var request = ++versionChoiceEpoch;
+    var assessment = assessmentById(assessmentId);
+    randomVersionFallbackUsed = false;
+    updateRandomVersionControl();
+    var choice = { version: series === 'formal' ? 'V1' : recommendationFor(assessmentId), fallback: false };
+    if (assessment && series !== 'formal') {
+      try {
+        var module = await loadModule(assessment);
+        if (request !== versionChoiceEpoch) return false;
+        choice = chooseRandomRetestVersion(assessment, module, historyRecords, randomRetestVersionOffset,
+          function () { return recommendationFor(assessmentId); }, avoidCurrentVersion);
+      } catch (error) {
+        choice = { version: recommendationFor(assessmentId), fallback: true };
+      }
+    }
+    if (request !== versionChoiceEpoch || elements.assessmentSelect.value !== assessmentId ||
+        elements.seriesSelect.value !== series) return false;
+    elements.versionInput.value = choice.version;
+    randomVersionFallbackUsed = !!choice.fallback && series === 'retest';
+    updateRandomVersionControl();
+    updateFormalVersionWarning();
+    updateVersionLimitWarning();
+    return refreshPreview();
   }
 
   function updateRecommendation() {
@@ -1359,7 +1665,7 @@
     });
   }
 
-  function renderPageHeader(page, assessment, result, isAnswer) {
+  function renderPageHeader(page, assessment, result, isAnswer, isFirstPage) {
     var header = textElement('header', 'paper-heading');
     var language = paperLanguageFor(assessment);
     var useGeneralHeaderParts = elements.layoutSelect.value === 'general' &&
@@ -1407,6 +1713,16 @@
       if (result.generalPaperInstruction) {
         header.appendChild(textElement('div', 'paper-info paper-info--instruction', result.generalPaperInstruction));
       }
+    }
+    if (isAnswer && isFirstPage && result.rebuildMetadata) {
+      var metadata = result.rebuildMetadata;
+      var seriesLabel = metadata.series === 'formal' ?
+        (language === 'en' ? 'Formal test' : '正式測驗') : (language === 'en' ? 'Retest' : '補測');
+      var metadataText = language === 'en' ?
+        'Rebuild: ' + metadata.assessmentId + ' · ' + seriesLabel + ' · ' + metadata.version +
+          ' · Fingerprint ' + metadata.fingerprint :
+        '重建：' + metadata.assessmentId + ' · ' + seriesLabel + ' · ' + metadata.version + ' · 指紋 ' + metadata.fingerprint;
+      header.appendChild(textElement('small', 'paper-rebuild-metadata', metadataText));
     }
     return header;
   }
@@ -1464,12 +1780,12 @@
 
   function buildPages(pages, assessment, result, isAnswer) {
     var printablePages = isAnswer ? pages : combineGeneralAnswerSpaces(pages);
-    return printablePages.map(function (page) {
+    return printablePages.map(function (page, pageIndex) {
       var section = textElement('section', 'print-page ' + (isAnswer ? 'answer-page' : 'exam-page'));
       if (isAnswer && assessment && (assessment.id === 'm2-test-4' || assessment.id === 's4-ch1-test')) {
         section.classList.add('answer-page--' + assessment.id);
       }
-      section.appendChild(renderPageHeader(page, assessment, result, isAnswer));
+      section.appendChild(renderPageHeader(page, assessment, result, isAnswer, pageIndex === 0));
       (page.blocks || []).forEach(function (block) {
         section.appendChild(renderBlock(block, { hideChoiceAnswer: Boolean(block.hideAnswer), language: paperLanguageFor(assessment) }));
       });
@@ -2294,6 +2610,7 @@
     currentResult = null;
     setPrintButtonState(false);
     updateFormalVersionWarning();
+    updateVersionLimitWarning();
     var examLayout = elements.layoutSelect.value === 'exam';
     elements.printRoot.dataset.layout = examLayout ? 'exam' : 'general';
     elements.previewSection.classList.toggle('preview-section--exam-layout', examLayout);
@@ -2314,6 +2631,12 @@
       setSelectionStatus('status.versionMissing', true);
       return false;
     }
+    if (versionExceedsMaximum(assessment, version)) {
+      elements.printRoot.replaceChildren(makePlaceholder('placeholder.versionLimit', true));
+      currentModule = null;
+      setSelectionStatus('status.versionLimit', true, { maximum: assessment.maxVersion });
+      return false;
+    }
     if (!elements.dateInput.value || (examLayout && !elements.schoolInput.value.trim())) {
       elements.printRoot.replaceChildren(makePlaceholder(
         examLayout ? 'placeholder.dateSchool' : 'placeholder.date', true));
@@ -2331,9 +2654,17 @@
         throw new Error('補測模組缺少通用 A4 頁面資料。');
       }
       var printableResult = resultForSeries(result, elements.seriesSelect.value);
+      var answerResult = Object.assign({}, printableResult, {
+        rebuildMetadata: {
+          assessmentId: assessment.id,
+          series: elements.seriesSelect.value,
+          version: result.version,
+          fingerprint: contentFingerprintForResult(printableResult)
+        }
+      });
       var paperPages = examLayout ? buildExamPages(printableResult.paperPages, printableResult, assessment) :
         buildPages(printableResult.paperPages, assessment, printableResult, false);
-      var answerPages = buildPages(printableResult.answerPages, assessment, printableResult, true);
+      var answerPages = buildPages(printableResult.answerPages, assessment, answerResult, true);
       if (window.MathJax && window.MathJax.typesetClear) window.MathJax.typesetClear([elements.printRoot]);
       elements.printRoot.replaceChildren.apply(elements.printRoot,
         paperPages.concat(answerPages));
@@ -2473,13 +2804,12 @@
 
   function hideSuggestions() { elements.schoolSuggestions.hidden = true; }
 
-  function restoreFocus(target) {
+  async function restoreFocus(target) {
     elements.assessmentSelect.value = target;
     updateSchoolDefaultForAssessment(target);
     updateVersionHelp(target);
-    elements.versionInput.value = defaultVersionForSeries(target, elements.seriesSelect.value);
     updateRecommendation();
-    refreshPreview();
+    await assignDefaultVersion(target, elements.seriesSelect.value);
     elements.generator.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
@@ -2540,16 +2870,34 @@
       var assessmentId = elements.assessmentSelect.value;
       updateSchoolDefaultForAssessment(assessmentId);
       updateVersionHelp(assessmentId);
-      if (assessmentId) elements.versionInput.value = defaultVersionForSeries(assessmentId, elements.seriesSelect.value);
-      refreshPreview();
+      if (assessmentId) assignDefaultVersion(assessmentId, elements.seriesSelect.value);
+      else {
+        versionChoiceEpoch += 1;
+        randomVersionFallbackUsed = false;
+        updateRandomVersionControl();
+        refreshPreview();
+      }
     });
     elements.dateInput.addEventListener('change', refreshPreview);
-    elements.versionInput.addEventListener('input', refreshPreview);
+    elements.versionInput.addEventListener('input', function () {
+      versionChoiceEpoch += 1;
+      randomVersionFallbackUsed = false;
+      updateRandomVersionControl();
+      refreshPreview();
+    });
     elements.layoutSelect.addEventListener('change', refreshPreview);
     elements.seriesSelect.addEventListener('change', function () {
       updatePaperActionLabel();
-      elements.versionInput.value = defaultVersionForSeries(elements.assessmentSelect.value, elements.seriesSelect.value);
-      refreshPreview();
+      updateRandomVersionControl();
+      var assessmentId = elements.assessmentSelect.value;
+      if (assessmentId) assignDefaultVersion(assessmentId, elements.seriesSelect.value);
+      else refreshPreview();
+    });
+    elements.randomVersionButton.addEventListener('click', function () {
+      var assessmentId = elements.assessmentSelect.value;
+      if (assessmentId && elements.seriesSelect.value === 'retest') {
+        assignDefaultVersion(assessmentId, 'retest', elements.versionInput.value.trim());
+      }
     });
     elements.newVersionButton.addEventListener('click', function () { generateAnotherVersion(); });
     elements.schoolInput.addEventListener('input', function () {
@@ -2625,7 +2973,10 @@
       catalogM2Empty: 'catalog-m2-empty', assessmentSelect: 'assessment-select',
       dateInput: 'date-input', versionInput: 'version-input', versionHelp: 'version-help', layoutSelect: 'layout-select',
       seriesSelect: 'series-select', formalVersionWarning: 'formal-version-warning',
-      schoolInput: 'school-input', newVersionButton: 'new-version-button', previewSection: 'preview-section',
+      schoolInput: 'school-input', newVersionButton: 'new-version-button',
+      randomVersionButton: 'random-version-button', randomVersionNote: 'random-version-note',
+      versionLimitWarning: 'version-limit-warning',
+      previewSection: 'preview-section',
       schoolSuggestions: 'school-suggestions', nextVersion: 'next-version',
       selectionStatus: 'selection-status', printRoot: 'print-root', historyList: 'history-list',
       historyEmpty: 'history-empty', generator: 'generator', recordMode: 'record-mode',
