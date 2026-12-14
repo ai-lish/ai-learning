@@ -1835,9 +1835,33 @@
         }
         section.appendChild(questionList);
       } else {
-        (page.blocks || []).forEach(function (block) {
-          section.appendChild(renderBlock(block, { hideChoiceAnswer: Boolean(block.hideAnswer), language: paperLanguageFor(assessment) }));
-        });
+        var pageBlocks = page.blocks || [];
+        if (isAnswer && assessment && assessment.id === 's1-class-test-6') {
+          for (var answerBlockIndex = 0; answerBlockIndex < pageBlocks.length; answerBlockIndex += 1) {
+            var answerBlock = pageBlocks[answerBlockIndex];
+            if (answerBlock.kind === 'answerStep' && answerBlock.question != null) {
+              var answerQuestionGroup = textElement('div', 'answer-question-group');
+              var groupedQuestion = String(answerBlock.question);
+              while (answerBlockIndex < pageBlocks.length && pageBlocks[answerBlockIndex].kind === 'answerStep' &&
+                  String(pageBlocks[answerBlockIndex].question) === groupedQuestion) {
+                answerQuestionGroup.appendChild(renderBlock(pageBlocks[answerBlockIndex], {
+                  hideChoiceAnswer: Boolean(pageBlocks[answerBlockIndex].hideAnswer), language: paperLanguageFor(assessment)
+                }));
+                answerBlockIndex += 1;
+              }
+              answerBlockIndex -= 1;
+              section.appendChild(answerQuestionGroup);
+            } else {
+              section.appendChild(renderBlock(answerBlock, {
+                hideChoiceAnswer: Boolean(answerBlock.hideAnswer), language: paperLanguageFor(assessment)
+              }));
+            }
+          }
+        } else {
+          pageBlocks.forEach(function (block) {
+            section.appendChild(renderBlock(block, { hideChoiceAnswer: Boolean(block.hideAnswer), language: paperLanguageFor(assessment) }));
+          });
+        }
       }
       return section;
     });

@@ -186,7 +186,7 @@
     x = q5.x; value = q5.answer;
     opts = [value + 2, value - 1, value, -value];
     items.push(mcItem('解方程\n$\\frac{x-' + q5.a + '}{' + q5.b + '}=\\frac{x+' + q5.c + '}{' + q5.d + '}$', opts, 'C',
-      '$' + q5.d + '(x-' + q5.a + ')=' + q5.b + '(x+' + q5.c + ')$，$x=' + value + '$ //',
+      '$\\frac{x-' + q5.a + '}{' + q5.b + '}=\\frac{x+' + q5.c + '}{' + q5.d + '}$，$' + q5.d + '(x-' + q5.a + ')=' + q5.b + '(x+' + q5.c + ')$，$' + q5.d + 'x-' + q5.d * q5.a + '=' + q5.b + 'x+' + q5.b * q5.c + '$，$' + (q5.d - q5.b) + 'x=' + (q5.d * q5.a + q5.b * q5.c) + '$，$x=' + value + '$ //',
       q5, 'linear-fraction-equation'));
 
     x = pick(Q6_X_POOL, number, 'q6');
@@ -234,14 +234,14 @@
       value, remainingMoney / (1 + spentPercentage / 100)];
     items.push(mcItem('小芬用了存款的 ' + spentPercentage + '% 後，還剩 ' + remainingMoney + ' 元。求她原有的存款。',
       opts.map(function (n) { return fmtChoice(n) + ' 元'; }), 'C',
-      '設原有存款為 $x$ 元，$(1-' + spentPercentage + '%)x=' + remainingMoney + '$，$x=' + fmt(value) + '$ //',
+      '設原有存款為 $x$ 元，$(1-' + spentPercentage + '%)x=' + remainingMoney + '$，$' + fmt(1 - spentPercentage / 100) + 'x=' + remainingMoney + '$，$x=' + fmt(value) + '$ //',
       { spentPercentage: spentPercentage, remaining: remainingMoney, original: value }, 'reverse-percentage'));
 
     var q11 = pick(q11Pool(), number, 'q11');
     x = q11.x; value = x;
     opts = [value, value + 1, value + 3, -value];
     items.push(mcItem('解方程\n$\\frac{' + q11.a + 'x+' + q11.b + '}{' + q11.m + '}-\\frac{x-' + q11.d + '}{' + q11.n + '}=' + q11.rhs + '$', opts.map(function (n) { return '$x=' + n + '$'; }), 'A',
-      '$' + q11.n + '(' + q11.a + 'x+' + q11.b + ')-' + q11.m + '(x-' + q11.d + ')=' + (q11.m * q11.n * q11.rhs) + '$，$x=' + x + '$ //',
+      '$\\frac{' + q11.a + 'x+' + q11.b + '}{' + q11.m + '}-\\frac{x-' + q11.d + '}{' + q11.n + '}=' + q11.rhs + '$，$' + q11.n + '(' + q11.a + 'x+' + q11.b + ')-' + q11.m + '(x-' + q11.d + ')=' + (q11.m * q11.n * q11.rhs) + '$，$' + (q11.a * q11.n) + 'x+' + (q11.b * q11.n) + '-' + q11.m + 'x+' + (q11.m * q11.d) + '=' + (q11.m * q11.n * q11.rhs) + '$，$' + (q11.a * q11.n - q11.m) + 'x=' + (q11.m * q11.n * q11.rhs - q11.b * q11.n - q11.m * q11.d) + '$，$x=' + x + '$ //',
       q11, 'linear-fraction-equation'));
 
     var q12 = pick(q12Pool(), number, 'q12');
@@ -249,7 +249,7 @@
     opts = [q12.width, value, q12.perimeter / 3, value + 2 * q12.d];
     items.push(mcItem('長方形的長比闊的 ' + q12.k + ' 倍少 ' + q12.d + ' cm，周界為 ' + q12.perimeter + ' cm。求長方形的長。',
       opts.map(function (n) { return fmtChoice(n) + ' cm'; }), 'B',
-      '設闊為 $x$ cm，則長為 $(' + q12.k + 'x-' + q12.d + ')$ cm。$2[x+(' + q12.k + 'x-' + q12.d + ')]=' + q12.perimeter + '$，$x=' + q12.width + '$，長 $=' + value + '$ cm //',
+      '設闊為 $x$ cm，則長為 $(' + q12.k + 'x-' + q12.d + ')$ cm。$2[x+(' + q12.k + 'x-' + q12.d + ')]=' + q12.perimeter + '$，$2(' + (q12.k + 1) + 'x-' + q12.d + ')=' + q12.perimeter + '$，$' + (2 * (q12.k + 1)) + 'x-' + (2 * q12.d) + '=' + q12.perimeter + '$，$x=' + q12.width + '$，長 $=' + value + '\\text{ cm}$ //',
       q12, 'rectangle-perimeter'));
 
     var q13 = pick(Q13_POOL, number, 'q13');
@@ -400,12 +400,62 @@
       return totals;
     }, { M: 0, A: 0 });
   }
-  function answerSteps(items) {
-    return items.map(function (item, index) {
-      var solution = String(item.solution).replace(/\s*\/\/\s*$/, '');
-      return { question: String(index + 1), text: (index + 1) + '. ' + solution + '　' + item.answer + ' //',
-        mark: '(1A)', markLabel: '— 1A' };
+  function escapeMathPercents(text) {
+    return String(text).replace(/\$[^$]*\$/g, function (formula) {
+      return formula.replace(/%/g, function (symbol, index, value) {
+        return index > 0 && value.charAt(index - 1) === '\\' ? symbol : '\\%';
+      });
     });
+  }
+  function splitEquationSteps(segment, splitSingleEquality) {
+    var mathMatch = /^(.*?)\$([^$]*)\$(.*)$/.exec(segment);
+    if (mathMatch) {
+      var mathParts = mathMatch[2].split('=');
+      if (mathParts.length === 2 && mathMatch[2].indexOf('≈') >= 0) {
+        return [mathMatch[1] + '$' + mathParts[0] + '$', '$=' + mathParts[1] + mathMatch[3] + '$'];
+      }
+      if (mathParts.length === 2 && splitSingleEquality) {
+        return [mathMatch[1] + '$' + mathParts[0] + '$', '$=' + mathParts[1] + mathMatch[3] + '$'];
+      }
+      if (mathParts.length > 2) {
+        var mathLines = [mathMatch[1] + '$' + mathParts[0] + '=' + mathParts[1] + '$'];
+        for (var mathIndex = 2; mathIndex < mathParts.length; mathIndex += 1) {
+          mathLines.push('$=' + mathParts[mathIndex] + (mathIndex === mathParts.length - 1 ? mathMatch[3] : '') + '$');
+        }
+        return mathLines;
+      }
+    }
+    if (segment.indexOf('$') < 0 && (segment.match(/=/g) || []).length > 1) {
+      var plainParts = segment.split('=');
+      return [plainParts[0].trim() + ' = ' + plainParts[1].trim()]
+        .concat(plainParts.slice(2).map(function (part) { return '= ' + part.trim(); }));
+    }
+    return [segment];
+  }
+  function answerSteps(items) {
+    var steps = [];
+    items.forEach(function (item, index) {
+      var question = String(index + 1), solution = String(item.solution).replace(/\s*\/\/\s*$/, '');
+      var lines = [];
+      var segments;
+      if (index === 11 && solution.indexOf('。') >= 0) {
+        var setupEnd = solution.indexOf('。') + 1;
+        segments = [solution.slice(0, setupEnd)].concat(solution.slice(setupEnd).replace(/^，/, '').split('，'));
+      } else {
+        segments = solution.split('，');
+      }
+      segments.forEach(function (segment) {
+        var cleanSegment = escapeMathPercents(segment.trim());
+        splitEquationSteps(cleanSegment, index === 2 || index === 7).forEach(function (line) { lines.push(line); });
+      });
+      lines.forEach(function (line, lineIndex) {
+        var lastLine = lineIndex === lines.length - 1;
+        steps.push({ question: question,
+          text: (lineIndex === 0 ? question + '. ' : '　　') + line + (lastLine ? '　' + item.answer + ' //' : ''),
+          mark: lastLine ? '(1A)' : '', markLabel: lastLine ? '— 1A' : '' });
+      });
+    });
+    return steps;
   }
   function answerPages(items, steps) {
     var rows = [];
@@ -417,15 +467,25 @@
       }
       rows.push(cells);
     }
+    var groups = [];
+    steps.forEach(function (step) {
+      var group = groups[groups.length - 1];
+      if (!group || group.question !== step.question) {
+        group = { question: step.question, blocks: [] };
+        groups.push(group);
+      }
+      group.blocks.push({ kind: 'answerStep', question: step.question, text: step.text,
+        mark: step.mark, markLabel: step.markLabel });
+    });
+    function flattenGroups(selected) {
+      return selected.reduce(function (blocks, group) { return blocks.concat(group.blocks); }, []);
+    }
     var first = [{ kind: 'answerHeading', text: '第一部分　答案表' }, { kind: 'table', rows: rows },
-      { kind: 'answerHeading', text: '第二部分　算式' }];
-    steps.slice(0, 10).forEach(function (step) {
-      first.push({ kind: 'answerStep', text: step.text, mark: step.mark, markLabel: step.markLabel });
-    });
-    var second = steps.slice(10).map(function (step) {
-      return { kind: 'answerStep', text: step.text, mark: step.mark, markLabel: step.markLabel };
-    });
-    return [{ withStudentInfo: false, blocks: first }, { withStudentInfo: false, blocks: second }];
+      { kind: 'answerHeading', text: '第二部分　算式' }].concat(flattenGroups(groups.slice(0, 6)));
+    var second = flattenGroups(groups.slice(6, 13));
+    var third = flattenGroups(groups.slice(13));
+    return [{ withStudentInfo: false, blocks: first }, { withStudentInfo: false, blocks: second },
+      { withStudentInfo: false, blocks: third }];
   }
   function paperPages(items) {
     var pages = [];
@@ -500,7 +560,7 @@
         if (answerSequence === ANSWER_KEYS || answerSequence === previousSequence) errors.push('answer-key-sequence-repeat');
       }
       if (totals.M !== 0 || totals.A !== 20 || paper.totalMarks !== 20) errors.push('mark-total');
-      if (paper.paperPages.length !== 4 || paper.answerPages.length !== 2) errors.push('page-count');
+      if (paper.paperPages.length !== 4 || paper.answerPages.length !== 3) errors.push('page-count');
       if (number > 1 && Object.keys(paper.params.variationTypes).some(function (key) {
         return paper.params.variationTypes[key] === previous.params.variationTypes[key];
       })) errors.push('variation-type-adjacent-repeat');
@@ -509,9 +569,25 @@
       if (/\+\+|\+−|\+-|--|−−/.test(visibleQuestions + ' ' + visibleAnswerSteps)) {
         errors.push('malformed-algebra-sign');
       }
-      if (paper.answerSteps.some(function (step) {
-        return (String(step.text).match(/\/\//g) || []).length !== 1 || !/\/\/\s*$/.test(step.text);
+      if (paper.answerSteps.some(function (step, stepIndex) {
+        var finalQuestionStep = !paper.answerSteps[stepIndex + 1] ||
+          paper.answerSteps[stepIndex + 1].question !== step.question;
+        var markerCount = (String(step.text).match(/\/\//g) || []).length;
+        return finalQuestionStep
+          ? markerCount !== 1 || !/\/\/\s*$/.test(step.text) || step.mark !== '(1A)' || step.markLabel !== '— 1A'
+          : markerCount !== 0 || Boolean(step.mark) || Boolean(step.markLabel);
       })) errors.push('answer-marker');
+      var answerQuestionPages = Object.create(null);
+      paper.answerPages.forEach(function (page, pageIndex) {
+        (page.blocks || []).forEach(function (block) {
+          if (block.kind !== 'answerStep' || block.question == null) return;
+          if (!answerQuestionPages[block.question]) answerQuestionPages[block.question] = Object.create(null);
+          answerQuestionPages[block.question][pageIndex] = true;
+        });
+      });
+      if (Object.keys(answerQuestionPages).some(function (question) {
+        return Object.keys(answerQuestionPages[question]).length !== 1;
+      })) errors.push('answer-question-split-across-pages');
       if (number > 1) {
         var q13 = paper.params.mc[12], q14 = paper.params.mc[13], q15 = paper.params.mc[14], q16 = paper.params.mc[15];
         if (q14.girls !== q13.total - q13.boys) errors.push('q14-does-not-use-q13-data');
