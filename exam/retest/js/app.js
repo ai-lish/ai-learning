@@ -329,6 +329,7 @@
       labelKey: 'assessment.s1class6.name', descriptionKey: 'assessment.s1class6.description', paperLanguage: 'zh',
       filenameClass: '1A', filenameShort: '班測6',
       compactExamHeader: true, compactExamNoticeText: '', examFirstPageCapacity: 20.5, examMcPageFill: true,
+      generalMcLayout: 'vertical-spread',
       firstGeneratedVersion: 2,
       script: './js/s1-class-test-6.js', exportName: 'RetestS1ClassTest6'
     },
@@ -1482,7 +1483,7 @@
       return question;
     }
     if (block.kind === 'choices') {
-      var choices = textElement('div', 'choice-row');
+      var choices = textElement('div', 'choice-row' + (options.verticalChoices ? ' choice-row--vertical' : ''));
       (block.options || []).forEach(function (option, index) {
         var choice = textElement('div', 'choice-option');
         choice.appendChild(textElement('span', 'choice-label', ['A', 'B', 'C', 'D'][index] + '.'));
@@ -1779,16 +1780,65 @@
   }
 
   function buildPages(pages, assessment, result, isAnswer) {
-    var printablePages = isAnswer ? pages : combineGeneralAnswerSpaces(pages);
+    var pageData = pages;
+    if (!isAnswer && assessment && assessment.generalMcLayout === 'vertical-spread') {
+      pageData = (pages || []).map(function (page) {
+        return Object.assign({}, page, { blocks: (page.blocks || []).slice() });
+      });
+      for (var dependentPageIndex = 1; dependentPageIndex < pageData.length; dependentPageIndex += 1) {
+        var dependentBlocks = pageData[dependentPageIndex].blocks;
+        var firstQuestionIndex = dependentBlocks.findIndex(function (block) { return block.kind === 'question'; });
+        var firstQuestion = dependentBlocks[firstQuestionIndex];
+        if (!firstQuestion || !/^承上題/.test(String(firstQuestion.text || '').trim())) continue;
+        var dependentQuestionBlocks = dependentBlocks.splice(firstQuestionIndex, 1);
+        if (dependentBlocks[firstQuestionIndex] && dependentBlocks[firstQuestionIndex].kind === 'choices') {
+          dependentQuestionBlocks.push(dependentBlocks.splice(firstQuestionIndex, 1)[0]);
+        }
+        pageData[dependentPageIndex - 1].blocks.push.apply(pageData[dependentPageIndex - 1].blocks,
+          dependentQuestionBlocks);
+      }
+    }
+    var printablePages = isAnswer ? pages : combineGeneralAnswerSpaces(pageData);
     return printablePages.map(function (page, pageIndex) {
-      var section = textElement('section', 'print-page ' + (isAnswer ? 'answer-page' : 'exam-page'));
+      var spreadGeneralChoices = !isAnswer && assessment && assessment.generalMcLayout === 'vertical-spread' &&
+        (page.blocks || []).some(function (block) { return block.kind === 'choices'; });
+      var section = textElement('section', 'print-page ' + (isAnswer ? 'answer-page' : 'exam-page') +
+        (spreadGeneralChoices ? ' print-page--general-mc-spread' : ''));
       if (isAnswer && assessment && (assessment.id === 'm2-test-4' || assessment.id === 's4-ch1-test')) {
         section.classList.add('answer-page--' + assessment.id);
       }
       section.appendChild(renderPageHeader(page, assessment, result, isAnswer, pageIndex === 0));
-      (page.blocks || []).forEach(function (block) {
-        section.appendChild(renderBlock(block, { hideChoiceAnswer: Boolean(block.hideAnswer), language: paperLanguageFor(assessment) }));
-      });
+      if (spreadGeneralChoices) {
+        var questionList = textElement('div', 'general-mc-question-list');
+        var blocks = page.blocks || [];
+        for (var blockIndex = 0; blockIndex < blocks.length; blockIndex += 1) {
+          var block = blocks[blockIndex];
+          if (block.kind === 'question') {
+            var questionUnit = textElement('div', 'general-mc-question-unit');
+            questionUnit.appendChild(renderBlock(block, {
+              hideChoiceAnswer: Boolean(block.hideAnswer), language: paperLanguageFor(assessment)
+            }));
+            if (blocks[blockIndex + 1] && blocks[blockIndex + 1].kind === 'choices') {
+              var choicesBlock = blocks[blockIndex + 1];
+              questionUnit.appendChild(renderBlock(choicesBlock, {
+                hideChoiceAnswer: Boolean(choicesBlock.hideAnswer), language: paperLanguageFor(assessment),
+                verticalChoices: true
+              }));
+              blockIndex += 1;
+            }
+            questionList.appendChild(questionUnit);
+          } else if (block.kind !== 'choices') {
+            section.appendChild(renderBlock(block, {
+              hideChoiceAnswer: Boolean(block.hideAnswer), language: paperLanguageFor(assessment)
+            }));
+          }
+        }
+        section.appendChild(questionList);
+      } else {
+        (page.blocks || []).forEach(function (block) {
+          section.appendChild(renderBlock(block, { hideChoiceAnswer: Boolean(block.hideAnswer), language: paperLanguageFor(assessment) }));
+        });
+      }
       return section;
     });
   }
