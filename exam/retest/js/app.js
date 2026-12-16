@@ -28,7 +28,10 @@
       'worksheet.s4.name': '4CD3 聖誕假期功課',
       'worksheet.s1.description': '工作紙 · 第 1–4、7、8 章',
       'worksheet.s4.description': '工作紙 · 初中基礎及第 1–5 章',
-      'worksheet.group': '工作紙',
+      'worksheet.group': '假期功課',
+      'worksheet.codeHelp': '輸入六位指紋碼；正式版使用固定內容指紋。',
+      'worksheet.invalidCode': '指紋碼無效。請輸入六位有效指紋碼。',
+      'worksheet.open': '開啟',
       'worksheet.year': '學年',
       'worksheet.class': '班別',
       'worksheet.date': '呈交日期（可留空）',
@@ -197,7 +200,10 @@
       'worksheet.s4.name': '4CD3 Christmas Holiday Homework',
       'worksheet.s1.description': 'Worksheet · Chapters 1–4, 7 and 8',
       'worksheet.s4.description': 'Worksheet · Junior foundations and Chapters 1–5',
-      'worksheet.group': 'Worksheets',
+      'worksheet.group': 'Holiday homework',
+      'worksheet.codeHelp': 'Enter the six-character fingerprint code.',
+      'worksheet.invalidCode': 'Invalid fingerprint code. Enter a valid six-character code.',
+      'worksheet.open': 'Open',
       'worksheet.year': 'Academic year',
       'worksheet.class': 'Class',
       'worksheet.date': 'Submission date (optional)',
@@ -584,6 +590,7 @@
     if (Array.isArray(result.answerPages)) {
       printable.answerPages = removeFormalOnlyInstruction(result.answerPages);
     }
+    if (Array.isArray(result.answerSteps)) printable.answerSteps = removeFormalOnlyInstruction(result.answerSteps);
     return printable;
   }
 
@@ -732,7 +739,7 @@
       if (!Array.isArray(parsed)) return [];
       return parsed.filter(function (record) {
         return record && typeof record.assessmentId === 'string' &&
-          /^V[1-9][0-9]*$/.test(record.version) &&
+          ( /^V[1-9][0-9]*$/.test(record.version) || (String(record.assessmentId).includes('-xmas-') && /^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{6}$/.test(record.version))) &&
           typeof record.date === 'string' && typeof record.schoolName === 'string' &&
           ['paper', 'answers', 'practice'].indexOf(record.category) !== -1 &&
           Number.isFinite(record.timestamp);
@@ -812,7 +819,7 @@
   }
 
   function fromCloudHistoryRecord(data) {
-    if (!data || !assessmentById(data.testId) || !/^V[1-9][0-9]*$/.test(data.version) ||
+    if (!data || !assessmentById(data.testId) || !(/^V[1-9][0-9]*$/.test(data.version) || (String(data.testId).includes('-xmas-') && /^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{6}$/.test(data.version))) ||
         typeof data.date !== 'string' || typeof data.school !== 'string' ||
         ['paper', 'answers', 'practice'].indexOf(data.kind) === -1 ||
         typeof data.createdAt !== 'string') return null;
@@ -998,7 +1005,7 @@
     var warning = elements.formalVersionWarning;
     if (!warning) return;
     var version = elements.versionInput ? elements.versionInput.value.trim() : '';
-    var showWarning = elements.seriesSelect && elements.seriesSelect.value === 'formal' && version !== 'V1';
+    var showWarning = elements.seriesSelect && elements.seriesSelect.value === 'formal' && !/^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{6}$/.test(version) && version !== 'V1';
     warning.hidden = !showWarning;
     warning.textContent = showWarning ? translate('version.formalWarning', {
       version: version || translate('preview.versionUnknown')
@@ -1057,7 +1064,7 @@
     ['s1', 's4', 'm2'].forEach(function (grade) {
       var list = elements['catalog' + grade.toUpperCase()];
       list.textContent = '';
-      var assessments = ASSESSMENTS.filter(function (assessment) { return assessment.grade === grade && !assessment.worksheet; });
+      var assessments = ASSESSMENTS.filter(function (assessment) { return assessment.grade === grade; });
       assessments.sort(function (a, b) { return Number(!!a.worksheet) - Number(!!b.worksheet); });
       var worksheetHeadingAdded = false;
       assessments.forEach(function (assessment) {
@@ -1395,19 +1402,15 @@
     updateWorksheetMode(assessment);
     if (assessment && assessment.worksheet) {
       if (series === 'formal') {
-        elements.versionInput.value = 'V1';
+        var worksheetModule=await loadModule(assessment);
+        if (request!==versionChoiceEpoch) return false;
+        elements.versionInput.value = worksheetModule.formalCode;
         updateRandomVersionControl();
         return refreshPreview();
       }
-      var used = new Set(historyRecords.filter(function (r) { return r.assessmentId === assessmentId; })
-        .map(function (r) { return r.version; }));
-      if (avoidCurrentVersion) used.add(avoidCurrentVersion);
-      var candidate;
-      for (var attempt = 0; attempt < 50; attempt += 1) {
-        candidate = 'V' + (100 + randomRetestVersionOffset(900));
-        if (!used.has(candidate)) break;
-      }
-      elements.versionInput.value = used.has(candidate) ? 'V2' : candidate;
+      var code;
+      do { code=window.HolidayWorksheetGenerator.randomCode(); } while (code===avoidCurrentVersion);
+      elements.versionInput.value=code;
       updateRandomVersionControl();
       return refreshPreview();
     }
@@ -1443,6 +1446,10 @@
     var assessment = assessmentById(assessmentId);
     if (!assessment) {
       elements.versionHelp.textContent = translate('version.help.none');
+      return;
+    }
+    if (assessment.worksheet) {
+      elements.versionHelp.textContent=translate('worksheet.codeHelp');
       return;
     }
     var fixedThrough = assessment.firstGeneratedVersion - 1;
@@ -1888,6 +1895,107 @@
       });
       return Object.assign({}, page, { blocks: blocks });
     });
+  }
+
+  // Measure complete question/answer groups after MathJax has laid out the formulas.
+  async function buildAnswerOnPaper(result, assessment, examLayout) {
+    var groups=window.RetestAnswerOnPaper.units(result);
+    var stage=textElement('div','print-page answer-on-paper-measure'+(examLayout?' answer-on-paper--exam':''));
+    stage.style.cssText='position:fixed;left:-20000px;top:0;visibility:hidden;padding:0;border:0;margin:0;min-height:0;height:auto;width:' +
+      (examLayout ? '170mm' : '178mm') + ';';
+    document.body.appendChild(stage);
+    var header=renderPageHeader({},assessment,result,true,true);
+    stage.appendChild(header);
+    function makeUnit(group) {
+      var unit=textElement('div','answer-on-paper-unit');
+      var prompt=textElement('div','answer-on-paper-prompt');
+      group.blocks.forEach(function(block){
+        prompt.appendChild(renderBlock(Object.assign({},block,{blankCm:0}),{
+          hideChoiceAnswer:true, language:paperLanguageFor(assessment),
+          verticalChoices:examLayout || assessment.generalMcLayout==='vertical-spread'
+        }));
+      });
+      var choiceStep=group.steps.find(function(step){
+        return /\s\(?[A-D]\)?\s*\/\//.test(String(step.text||''));
+      });
+      if(choiceStep) {
+        var letter=String(choiceStep.text).match(/\s\(?([A-D])\)?\s*\/\//)[1];
+        var choices=prompt.querySelectorAll('.choice-option');
+        if(choices[letter.charCodeAt(0)-65]) choices[letter.charCodeAt(0)-65].classList.add('answer-on-paper-correct');
+        var graphs=prompt.querySelectorAll('.function-graph-option');
+        if(graphs[letter.charCodeAt(0)-65]) graphs[letter.charCodeAt(0)-65].classList.add('answer-on-paper-correct');
+      }
+      unit.appendChild(prompt);
+      var lines=textElement('div','answer-on-paper-lines');
+      group.steps.forEach(function(step){
+        var original=String(step.text||'');
+        // Some schemes include a separate question-number heading as a step.
+        if (!step.mark && original.trim()===group.number) return;
+        var text=original.replace(/^\s*\d+(?=\([a-z]\))/,'').replace(/^\s*\d+[.．]\s*/,'')
+          .replace(/^\s*\d+　+/,'');
+        var line=renderBlock(Object.assign({},step,{kind:'answerStep',text:text}),{});
+        var body=line.querySelector('.answer-body');
+        var split=window.HolidayWorksheetRenderer.splitEquality(text);
+        if(body && split) {
+          body.textContent='';
+          var left=textElement('span','answer-eq-left'), right=textElement('span','answer-eq-right');
+          appendPlainOrMath(left,split[0]); appendPlainOrMath(right,split[1]);
+          body.appendChild(left); body.appendChild(right);
+          line.classList.add('answer-step--equation');
+        }
+        lines.appendChild(line);
+      });
+      unit.appendChild(lines);
+      return unit;
+    }
+    var nodes=groups.map(makeUnit);
+    nodes.forEach(function(node){stage.appendChild(node);});
+    try {
+      if(window.MathJax && window.MathJax.startup) await window.MathJax.startup.promise;
+      if(window.MathJax && window.MathJax.typesetPromise) await window.MathJax.typesetPromise([stage]);
+      var pxPerMm=96/25.4;
+      // Reserve space for the page header and a print rounding margin.
+      var capacity=(examLayout ? 254 : 269)*pxPerMm-header.getBoundingClientRect().height-10;
+      var pages=[], used=0, page;
+      function newPage(){
+        page=textElement('section','print-page answer-page answer-on-paper-page'+(examLayout?' answer-on-paper--exam':''));
+        page.appendChild(renderPageHeader({},assessment,result,true,pages.length===0));
+        page.style.cssText='width:100%;height:auto;min-height:0;padding:0;border:0;margin:0;';
+        stage.appendChild(page); pages.push(page); used=0;
+      }
+      function height(node){return node.getBoundingClientRect().height;}
+      newPage();
+      nodes.forEach(function(node,index){
+        var h=height(node);
+        if(h>capacity) {
+          // Split only between complete marking steps; repeat the question number on continuation.
+          var prompt=node.querySelector('.answer-on-paper-prompt');
+          var lines=node.querySelector('.answer-on-paper-lines');
+          var steps=Array.prototype.slice.call(lines.children);
+          if(used>0){newPage();}
+          page.appendChild(node);
+          while(lines.firstChild) lines.removeChild(lines.firstChild);
+          var part=node;
+          steps.forEach(function(step){
+            var target=part.querySelector('.answer-on-paper-lines');
+            target.appendChild(step);
+            if(height(part)>capacity && target.children.length>1){
+              target.removeChild(step); newPage();
+              part=textElement('div','answer-on-paper-unit');
+              part.appendChild(textElement('div','answer-on-paper-continuation',groups[index].number+'（續）'));
+              target=textElement('div','answer-on-paper-lines'); part.appendChild(target);
+              page.appendChild(part); target.appendChild(step);
+            }
+          });
+          used=height(part);
+        } else {
+          if(used>0 && used+h>capacity) newPage();
+          page.appendChild(node); used+=h;
+        }
+      });
+      pages.forEach(function(p){p.remove();p.removeAttribute('style');});
+      return pages;
+    } finally { stage.remove(); }
   }
 
   function buildPages(pages, assessment, result, isAnswer) {
@@ -2790,12 +2898,12 @@
   async function generateAnotherVersion() {
     var assessment = assessmentById(elements.assessmentSelect.value);
     if (!assessment || !currentResult) return false;
-    var currentMatch = currentResult.version.match(/^V([1-9][0-9]*)$/);
-    if (!currentMatch) return false;
     if (assessment.worksheet) {
       if (elements.seriesSelect.value === 'formal') return false;
       return assignDefaultVersion(assessment.id, elements.seriesSelect.value, currentResult.version);
     }
+    var currentMatch = currentResult.version.match(/^V([1-9][0-9]*)$/);
+    if (!currentMatch) return false;
     var nextVersion = hasPrintedVersion(assessment.id, currentResult.version)
       ? recommendationFor(assessment.id)
       : 'V' + (Number(currentMatch[1]) + 1);
@@ -2812,6 +2920,7 @@
       if (!module.verify(result.version, series).valid) throw Error('Invalid worksheet');
       var data = result.worksheetData;
       var settings = {
+        schoolName: paperSchoolName(assessment,elements.schoolInput.value,selectedSchool),
         year: byId('worksheet-year').value.trim() || data.academicYear,
         className: byId('worksheet-class').value.trim() || assessment.defaultClass,
         date: byId('worksheet-date').value,
@@ -2820,7 +2929,7 @@
       };
       settings.rebuildMetadata = {
         assessmentId: assessment.id, series: series, version: result.version,
-        fingerprint: window.HolidayWorksheetGenerator.fingerprint(data, settings)
+        fingerprint: result.version
       };
       if (window.MathJax && window.MathJax.typesetClear) window.MathJax.typesetClear([elements.printRoot]);
       var paper = window.HolidayWorksheetRenderer.render(data, settings, false, appendPlainOrMath);
@@ -2837,12 +2946,18 @@
       if (window.MathJax.startup && window.MathJax.startup.promise) await window.MathJax.startup.promise;
       await window.MathJax.typesetPromise([elements.printRoot]);
       if (epoch !== renderEpoch) return false;
+      window.HolidayWorksheetRenderer.fitPages(elements.printRoot);
       currentModule = module;
+      setSelectionStatus('status.ready', false, {paperPages:8,answerPages:8});
       currentResult = { version: result.version, worksheetSettings: settings };
       setPrintButtonState(true);
       return true;
     } catch (error) {
-      if (epoch === renderEpoch) elements.printRoot.replaceChildren(makePlaceholder('status.generationError', true));
+      if (epoch === renderEpoch) {
+        var message = /invalid.*code/i.test(String(error && error.message)) ? 'worksheet.invalidCode' : 'worksheet.codeHelp';
+        elements.printRoot.replaceChildren(makePlaceholder(message, true));
+        setSelectionStatus(message, true);
+      }
       return false;
     }
   }
@@ -2910,7 +3025,8 @@
       });
       var paperPages = examLayout ? buildExamPages(printableResult.paperPages, printableResult, assessment) :
         buildPages(printableResult.paperPages, assessment, printableResult, false);
-      var answerPages = buildPages(printableResult.answerPages, assessment, answerResult, true);
+      var answerPages = await buildAnswerOnPaper(answerResult, assessment, examLayout);
+      if (epoch !== renderEpoch) return false;
       if (window.MathJax && window.MathJax.typesetClear) window.MathJax.typesetClear([elements.printRoot]);
       elements.printRoot.replaceChildren.apply(elements.printRoot,
         paperPages.concat(answerPages));
@@ -3159,22 +3275,18 @@
     }
   }
 
-  async function useHolidayCard(card, action) {
-    var id = card.dataset.holidayCard;
-    var assessment = assessmentById(id);
-    if (!assessment || !assessment.worksheet) return;
-    elements.assessmentSelect.value = id;
-    elements.seriesSelect.value = 'formal';
-    elements.versionInput.value = 'V1';
-    updateWorksheetMode(assessment);
-    byId('worksheet-year').value = card.querySelector('[data-holiday-year]').value;
-    byId('worksheet-class').value = card.querySelector('[data-holiday-class]').value;
-    byId('worksheet-date').value = card.querySelector('[data-holiday-date]').value;
+  async function useHolidayCard(card) {
+    var id=card.dataset.holidayCard;
+    if (!(assessmentById(id) || {}).worksheet) return;
+    elements.assessmentSelect.value=id;
+    elements.seriesSelect.value='formal';
+    updateSchoolDefaultForAssessment(id);
+    updateVersionHelp(id);
     updatePaperActionLabel();
-    updateRandomVersionControl();
-    if (!await refreshPreview()) return;
-    if (action === 'word') await exportWordDocument('paper');
-    else await printCategory(action);
+    await assignDefaultVersion(id,'formal');
+    byId('generator').scrollIntoView({block:'start'});
+    byId('generator-title').setAttribute('tabindex','-1');
+    byId('generator-title').focus({preventScroll:true});
   }
 
   function updateSectionNavigation() {
@@ -3250,6 +3362,7 @@
     });
     elements.schoolInput.addEventListener('focus', function () {
       renderSuggestions(elements.schoolInput.value);
+      if ((assessmentById(elements.assessmentSelect.value) || {}).worksheet) refreshPreview();
     });
     window.addEventListener('resize', function () {
       updatePreviewScale();
@@ -3281,7 +3394,7 @@
     document.addEventListener('click', function (event) {
       var holidayAction = event.target.closest('[data-holiday-action]');
       if (holidayAction) {
-        useHolidayCard(holidayAction.closest('[data-holiday-card]'), holidayAction.dataset.holidayAction);
+        useHolidayCard(holidayAction.closest('[data-holiday-card]'));
         return;
       }
       var catalogChoice = event.target.closest('[data-assessment-id]');

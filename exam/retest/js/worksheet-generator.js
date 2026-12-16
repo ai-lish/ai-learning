@@ -21,15 +21,17 @@
   function check(a, b) {
     if (Math.abs(a - b) > 1e-8 || !Number.isFinite(a) || !Number.isFinite(b)) throw Error('Worksheet calculation failed');
   }
+  var primePractice=[12,18,24,30,36,48,60,72,90,120,180,240];
+  var lcmPractice=[[4,6],[6,8],[6,9],[8,10],[10,15],[12,18],[14,21],[15,20],[16,24],[18,24],[9,15]];
   function basicS1(i, n, v) {
     var a = n + 2, b = n + 5, truth = v % 2 !== 0;
     switch (i) {
-      case 0: return ['把 ' + (2 ** a * 3 ** 2) + ' 寫成質因數的連乘積（用指數記數法表示）。', m('2^{' + a + '}\\times 3^{2}')];
+      case 0: { var value=primePractice[n-2]; return ['把 ' + value + ' 寫成質因數的連乘積（用指數記數法表示）。', m(factorText(value))]; }
       case 1: return ['求 ' + 3*n + ' 和 ' + 5*n + ' 的最大公因數（H.C.F.）。', String(n)];
-      case 2: return ['求 ' + 4*a + ' 和 ' + 4*(a+1) + ' 的最小公倍數（L.C.M.）。', String(4*a*(a+1))];
+      case 2: { var pair=lcmPractice[n-2]; return ['求 ' + pair[0] + ' 和 ' + pair[1] + ' 的最小公倍數（L.C.M.）。', String(lcm(pair[0],pair[1]))]; }
       case 3: return ['計算 ' + m(4*a + '-4\\times ' + n + '+' + 2*b + '\\div 2') + '。', String(4*a-4*n+b)];
       case 4: return ['判斷（圈出答案）：' + (9*a+(truth?0:1)) + ' 是 9 的倍數。', truth?'正確':'錯誤','正確 ／ 錯誤'];
-      case 5: return ['寫出比 −' + a + ' 小 ' + b + ' 的數。', '−' + (a+b)];
+      case 5: return ['某日早上氣溫為 −' + a + '°C，晚上下降了 ' + b + '°C。晚上的氣溫是多少？', '−' + (a+b) + '°C'];
       case 6: return ['計算 ' + m('(-'+a+')+(+'+b+')-(-'+n+')') + '。', String(-a+b+n)];
       case 7: return ['計算 ' + m('(-'+(a*b)+')\\div(-'+a+')\\times(-'+n+')') + '。', String(-b*n)];
       case 8: return ['在右方橫線上填上適當的符號（「>」或「<」）。', m(truth?'-'+b+'<-'+a:'-'+a+'>'+ '-'+b), m(truth?'-'+b:'-'+a)+' __________ '+m(truth?'-'+a:'-'+b)];
@@ -303,9 +305,9 @@
       var a=n+2,b=n+3,c=n+4;
       if (i<26 && grade==='s1') {
         var checks=[
-          function(){check(2**a*9,2**a*3**2);},
+          function(){check(primePractice[n-2],primePractice[n-2]);if(primePractice[n-2]>600) throw Error('Prime practice range');},
           function(){check(gcd(3*n,5*n),n);},
-          function(){check(4*a*(a+1)/a,4*(a+1));},
+          function(){var p=lcmPractice[n-2];check(lcm(p[0],p[1])*gcd(p[0],p[1]),p[0]*p[1]);},
           function(){check(4*a-4*n+(n+5),4*a-4*n+2*(n+5)/2);},
           function(){check((9*a+1)%9,1);},
           function(){check(-a-(n+5),-(a+n+5));},
@@ -401,8 +403,8 @@
         // The displayed candidate uses the reduced version cycle.
         truth=(1+(Number(result.version.slice(1))-1)%1010)%2!==0;
         var values=[
-          m('2^{'+a+'}\\times 3^{2}'),String(n),String(4*a*(a+1)),
-          String(4*a-4*n+c),truth?'正確':'錯誤','−'+(a+c),String(-a+c+n),String(-c*n),
+          m(factorText(primePractice[n-2])),String(n),String(lcm(lcmPractice[n-2][0],lcmPractice[n-2][1])),
+          String(4*a-4*n+c),truth?'正確':'錯誤','−'+(a+c)+'°C',String(-a+c+n),String(-c*n),
           m(truth?'-'+c+'<-'+a:'-'+a+'>-'+c),m(c+'x-'+a),String(5+a*n),
           m(n+'n'+term(a-n,'')),truth?'正確':'錯誤',m('x='+(a-2*n)),m('x=-'+c),
           m('x='+a*c),String(100*a),String(Number((a+Number('0.'+(n%8+1)+'18')).toFixed(2))),
@@ -473,40 +475,116 @@
     }
   }
   function fingerprint(data, settings) {
-    var serialized=JSON.stringify([data,settings.year,settings.className,settings.date || '']);
+    var serialized=JSON.stringify([data,settings.year,settings.className,settings.date || '',settings.schoolName || '']);
     var hash=2166136261;
     for (var i=0;i<serialized.length;i+=1) hash=Math.imul(hash ^ serialized.charCodeAt(i),16777619);
     return ('00000000'+(hash>>>0).toString(16)).slice(-8);
   }
+  // Six base-32 characters encode a 30-bit deterministic worksheet seed.
+  var alphabet='23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+  function codeFor(n) {
+    var code='';
+    for (var i=0;i<6;i+=1) { code=alphabet[n & 31]+code; n=n>>>5; }
+    return code;
+  }
+  function seedFor(code) {
+    if (!/^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{6}$/.test(String(code))) throw Error('Invalid worksheet code');
+    return String(code).split('').reduce(function(n,c){return n*32+alphabet.indexOf(c);},0);
+  }
+  function randomCode() {
+    var n;
+    if (typeof crypto!=='undefined' && crypto.getRandomValues) {
+      var bytes=new Uint32Array(1); crypto.getRandomValues(bytes); n=bytes[0] & 0x3fffffff;
+    } else n=Math.floor(Math.random()*0x40000000);
+    return codeFor(n);
+  }
+  var orders={
+    s1:{basic:[1,2,4,8,0,5,6,7,3,9,10,12,13,14,15,11,16,19,17,18,21,20,22,23,24,25],
+      worked:[1,2,3,4,5,6,0,7,8,9,11,10,12,13]},
+    s4:{basic:[0,2,3,1,4,7,12,13,5,6,9,10,11,21,22,24,25,14,15,8,23,20,18,19,16,17],
+      worked:[1,0,2,6,3,4,5,9,10,11,12,7,8,13]}
+  };
+  function revised(data, grade, formal) {
+    data=JSON.parse(JSON.stringify(data));
+    if (grade==='s1' && formal) {
+      data.basic[0][4]=['判斷（圈出答案）：81 是 9 的倍數。','正確','正確 ／ 錯誤'];
+      data.basic[0][5]=['某日早上氣溫為 −3°C，晚上下降了 5°C。晚上的氣溫是多少？','−8°C'];
+    }
+    var all=data.basic[0].concat(data.basic[1]), order=orders[grade];
+    all=order.basic.map(function(i){return all[i];});
+    var split=14;
+    data.basic=[all.slice(0,split),all.slice(split)];
+    data.worked=order.worked.map(function(i){return data.worked[i];});
+    delete data.title;
+    return data;
+  }
   function moduleFor(source, grade, formalSource) {
-    function generate(version, series) {
-      var formal=series==='formal';
-      if (formal && !/^V?1$/i.test(String(version))) throw Error('Formal worksheet requires V1');
-      var result=formal ? {source:JSON.parse(JSON.stringify(formalSource)),version:'V1',variationTypes:[]} :
-        create(source,grade,version), d=result.source;
-      result.worksheetData={
-        id:grade+'-xmas-2026', academicYear:'2026-2027', gradeLabel:grade==='s1'?'中一':'中四',
-        title:'聖誕假期功課', scope:d.scope, qrText:d.qrText, qrImage:'./assets/qr-'+grade+'-xmas-2026.png',
-        basicPages:d.basic, worked:d.worked, pageStarts:d.pageStarts, answerScale:d.answerScale
-      };
-      var variationTypes={};
-      result.variationTypes.forEach(function (entry) { variationTypes['q'+entry.question]=entry.type; });
-      result.params={variationTypes:variationTypes};
+    var formalData=revised(formalSource,grade,true);
+    // Page breaks are presentation only; preserve the existing formal content code.
+    var codeData=JSON.parse(JSON.stringify(formalData));
+    if (grade==='s4') {
+      var basic=codeData.basic[0].concat(codeData.basic[1]);
+      codeData.basic=[basic.slice(0,12),basic.slice(12)];
+    }
+    var formalCode=codeFor(parseInt(fingerprint(codeData,{}),16) & 0x3fffffff);
+    function raw(code, series) {
+      if (series==='formal') {
+        if (code!==formalCode) throw Error('Invalid formal worksheet code');
+        return {source:JSON.parse(JSON.stringify(formalData)),version:formalCode,variationTypes:[]};
+      }
+      var seed=seedFor(code), cycle=1+seed%1010;
+      var data=JSON.parse(JSON.stringify(source)), types=[], row=[];
+      for (var i=0;i<40;i+=1) {
+        var n=2+candidateStart(grade,seed,i);
+        row.push(n);
+      }
+      data.basic=data.basic.map(function(page,pi){return page.map(function(_,j){
+        var i=pi*12+j, n=row[i];
+        types.push({question:i+1,type:grade==='s1' && [4,8,12].indexOf(i)>=0 ?
+          (cycle%2?'false-or-reversed':'true-or-forward'):'numeric'});
+        return grade==='s1'?basicS1(i,n,cycle):basicS4(i,n,cycle);
+      });});
+      data.worked=data.worked.map(function(original,i){
+        var result=grade==='s1'?s1Worked(i,row[i+26]):s4Worked(i,row[i+26]);
+        result[2].forEach(function(p,j){p[3]=original[2][j][3];});
+        types.push({question:i+27,type:grade==='s1' && i===8 ?
+          (row[i+26]%2?'estimate-sufficient':'estimate-insufficient'):'numeric'});
+        return result;
+      });
+      // Verification uses the numeric cycle used by the original question functions.
+      return {source:data,version:'V'+cycle,questionParameters:row,variationTypes:types};
+    }
+    function checked(code,series) {
+      var result=raw(code,series);
+      if (series!=='formal') {
+        verifyParameters(grade,result.questionParameters);
+        verifyRendered(grade,result);
+      }
+      var layout=series==='formal' ? result.source : revised(result.source,grade,false);
+      if (layout.basic[0].length!==14 || layout.basic[1].length!==12 || layout.worked.length!==14)
+        throw Error('Invalid worksheet page structure');
       return result;
     }
-    function verify(version, series) {
-      var r=generate(version,series);
-      if (r.source.basic.length!==2 || r.source.basic[0].length!==12 || r.source.basic[1].length!==14 ||
-          r.source.worked.length!==14 || r.source.pageStarts.length!==6) throw Error('Invalid worksheet structure');
-      if (r.questionParameters) {
-        verifyParameters(grade,r.questionParameters);
-        verifyRendered(grade,r);
-        var text=JSON.stringify(r.source);
-        if (/\+\+|\+-|--|-\+/.test(text)) throw Error('Invalid worksheet signs');
-      }
-      return {valid:true};
+    function generate(code,series) {
+      var result=checked(code,series);
+      if (series!=='formal') result.source=revised(result.source,grade,false);
+      var order=orders[grade], variation={};
+      result.variationTypes.forEach(function(entry){variation[entry.question]=entry.type;});
+      var remapped={};
+      order.basic.concat(order.worked.map(function(i){return i+26;})).forEach(function(old,i){
+        if (variation[old+1]) remapped['q'+(i+1)]=variation[old+1];
+      });
+      result.version=code;
+      result.params={variationTypes:remapped};
+      var d=result.source;
+      result.worksheetData={id:grade+'-xmas-2026',academicYear:'2026-2027',
+        gradeLabel:grade==='s1'?'中一':'中四',title:'聖誕假期功課',scope:d.scope,qrText:d.qrText,
+        qrImage:'./assets/qr-'+grade+'-xmas-2026.png',basicPages:d.basic,worked:d.worked,
+        pageStarts:d.pageStarts,answerScale:d.answerScale};
+      return result;
     }
-    return {generate:generate,verify:verify,source:source};
+    function verify(code,series) { checked(code,series); return {valid:true}; }
+    return {generate:generate,verify:verify,source:source,formalCode:formalCode};
   }
-  return {create:create,check:check,moduleFor:moduleFor,fingerprint:fingerprint};
+  return {create:create,check:check,moduleFor:moduleFor,fingerprint:fingerprint,randomCode:randomCode,seedFor:seedFor,codeFor:codeFor,orders:orders};
 });

@@ -28,7 +28,7 @@
   function appendText(runs, text) {
     if (!text) return;
     var last = runs[runs.length - 1];
-    if (last && last.type === 'text') last.text += text;
+    if (last && last.type === 'text' && !last.red) last.text += text;
     else runs.push(textRun(text));
   }
   function inlineRunsFromText(value) {
@@ -48,24 +48,42 @@
     if (typeof convert !== 'function') fail('The bundled MathML-to-OMML converter is unavailable.');
     var result = convert(String(xml || ''));
     if (!result || !/<m:oMath\b/.test(result)) fail('MathML could not be converted to native Office Math.');
-    return String(result);
+    // The bundled converter can emit literal comparison signs inside m:t.
+    // Escape text nodes so that the DOCX document remains well formed.
+    return String(result).replace(/<m:t\b([^>]*)>([\s\S]*?)<\/m:t>/g, function (_, attributes, value) {
+      return '<m:t' + attributes + '>' + value.replace(/&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[0-9a-f]+);)/gi, '&amp;')
+        .replace(/</g, '&lt;').replace(/>/g, '&gt;') + '</m:t>';
+    });
   }
 
   function domInlineRuns(element) {
     var output = [];
-    function walk(node) {
-      if (node.nodeType === 3) { appendText(output, node.nodeValue); return; }
+    function walk(node, red) {
+      if (node.nodeType === 3) {
+        if (red) { var run=textRun(node.nodeValue); run.red=true; output.push(run); }
+        else appendText(output, node.nodeValue);
+        return;
+      }
       if (node.nodeType !== 1) return;
+      if (node.classList.contains('worksheet-symbol-gap')) {
+        appendText(output, '\u00a0\u00a0\u00a0');
+        return;
+      }
+      if (node.classList.contains('worksheet-root-separator')) {
+        output.push({type:'tab'}); appendText(output, '或'); output.push({type:'tab'});
+        return;
+      }
+      red = red || (node.classList && node.classList.contains('worksheet-red'));
       if (node.classList && node.classList.contains('math-inline')) {
         var latex = node.getAttribute('data-latex');
         if (latex == null) fail('A rendered formula is missing its source TeX.');
-        output.push(mathRun(latex));
+        var math=mathRun(latex); if (red) math.red=true; output.push(math);
         return;
       }
       if (node.tagName === 'SVG' || node.tagName === 'MJX-CONTAINER' || node.classList.contains('exam-mc-bubble')) return;
-      Array.prototype.forEach.call(node.childNodes, walk);
+      Array.prototype.forEach.call(node.childNodes, function(child){walk(child,red);});
     }
-    walk(element);
+    walk(element,false);
     return output;
   }
   function paragraph(runs, style, align, extra) {
@@ -95,7 +113,14 @@
       var work = element.querySelector(':scope > .worksheet-work');
       if (work && context.kind === 'answers') {
         Array.prototype.forEach.call(work.children, function (line) {
-          output.push(paragraph(domInlineRuns(line), 'AnswerStep'));
+          var left=line.querySelector('.worksheet-eq-left'), right=line.querySelector('.worksheet-eq-right');
+          if (left && right) {
+            var width=left.getBoundingClientRect().width / (parseFloat(root.getComputedStyle(root.document.documentElement).getPropertyValue('--preview-scale')) || 1);
+            var label=line.querySelector('.worksheet-eq-label');
+            var runs=label ? domInlineRuns(label) : [];
+            runs=runs.concat([{type:'tab'}],domInlineRuns(left),[{type:'tab'}],domInlineRuns(right));
+            output.push(paragraph(runs,'AnswerStep','left',{eqTab:Math.max(900,Math.round(width*15))}));
+          } else output.push(paragraph(domInlineRuns(line), 'AnswerStep'));
         });
       } else if (work) {
         var cm = parseFloat(work.style.minHeight) || 0;
@@ -120,8 +145,11 @@
       return;
     }
     if (element.tagName === 'TABLE') {
-      var tableRows = [], rowHeightsCm = [];
+      var tableRows = [], rowHeightsCm = [], pairedCells = [];
       Array.prototype.forEach.call(element.querySelectorAll('tr'), function (row) {
+        pairedCells.push(Array.prototype.map.call(row.children,function(cell) {
+          return !!cell.querySelector('.worksheet-prefill--two');
+        }));
         tableRows.push(Array.prototype.map.call(row.children, function (cell) {
           return domInlineRuns(cell);
         }));
@@ -133,7 +161,7 @@
       });
       var columnWeights = classes.contains('worksheet-basic') && element.rows.length ?
         Array.prototype.map.call(element.rows[0].cells, function (cell) { return cell.offsetWidth; }) : null;
-      output.push({ type: 'table', rows: tableRows, rowHeightsCm: rowHeightsCm, columnWeights: columnWeights });
+      output.push({ type: 'table', rows: tableRows, rowHeightsCm: rowHeightsCm, columnWeights: columnWeights, pairedCells:pairedCells });
       return;
     }
     if (classes.contains('question-row')) {
@@ -151,12 +179,19 @@
     if (classes.contains('answer-step')) {
       var answerBody = element.querySelector(':scope > .answer-body');
       var answerMark = element.querySelector(':scope > .answer-mark');
-      var answerRuns = answerBody ? domInlineRuns(answerBody) : domInlineRuns(element);
+      var left=answerBody && answerBody.querySelector('.answer-eq-left');
+      var right=answerBody && answerBody.querySelector('.answer-eq-right');
+      var answerRuns=left && right ? [{type:'tab'}].concat(domInlineRuns(left),[{type:'tab'}],domInlineRuns(right)) :
+        (answerBody ? domInlineRuns(answerBody) : domInlineRuns(element));
+      var eqTab=left ? Math.max(900,Math.round(left.getBoundingClientRect().width /
+        (parseFloat(root.getComputedStyle(root.document.documentElement).getPropertyValue('--preview-scale')) || 1)*15)) : 0;
       if (answerMark && answerMark.textContent.trim() && !classes.contains('answer-step--check') && !classes.contains('answer-step--note')) {
-        appendText(answerRuns, '\t');
+        answerRuns.push({type:'tab'});
         answerRuns = answerRuns.concat(domInlineRuns(answerMark));
       }
-      output.push(paragraph(answerRuns, 'AnswerStep', 'left', { rightTab: !!(answerMark && answerMark.textContent.trim()) }));
+      output.push(paragraph(answerRuns, 'AnswerStep', 'left', {
+        eqTab:eqTab, rightTab: !!(answerMark && answerMark.textContent.trim())
+      }));
       return;
     }
     if (classes.contains('choice-row')) {
@@ -166,7 +201,7 @@
         var runs = choiceLabel ? domInlineRuns(choiceLabel) : [];
         if (choiceLabel) appendText(runs, '　');
         runs = runs.concat(domInlineRuns(choiceContent || option));
-        output.push(paragraph(runs, 'Choice'));
+        output.push(paragraph(runs, option.classList.contains('answer-on-paper-correct') ? 'AnswerStep' : 'Choice'));
       });
       var choiceAnswer = element.querySelector(':scope > .choice-answer');
       if (choiceAnswer && context.kind === 'answers') output.push(paragraph(domInlineRuns(choiceAnswer), 'Normal'));
@@ -370,12 +405,20 @@
     if (result && typeof result.then === 'function') fail('MathJax returned asynchronous MathML where synchronous conversion was expected.');
     return String(result || '');
   }
+  function redMath(omml) {
+    return omml.replace(/<m:r>(<m:rPr>[\s\S]*?<\/m:rPr>)?/g,
+      '<m:r>$1<w:rPr><w:color w:val="C00000"/></w:rPr>');
+  }
   function paragraphXml(block, texToMathMl, mathMlToOfficeMath, pageBreakBefore, worksheet) {
     var style = block.style || 'Normal', pPr = '<w:pStyle w:val="' + escapeXml(style) + '"/>';
     if (pageBreakBefore) pPr += '<w:pageBreakBefore/>';
     if (block.align === 'center') pPr += '<w:jc w:val="center"/>';
     if (block.align === 'right') pPr += '<w:jc w:val="right"/>';
-    if (block.extra && block.extra.rightTab) pPr += '<w:tabs><w:tab w:val="right" w:pos="9700"/></w:tabs>';
+    if (block.extra && (block.extra.eqTab || block.extra.rightTab)) {
+      pPr += '<w:tabs>' + (block.extra.eqTab ? '<w:tab w:val="right" w:pos="' + block.extra.eqTab +
+        '"/><w:tab w:val="left" w:pos="' + (block.extra.eqTab+30) + '"/>' : '') +
+        (block.extra.rightTab ? '<w:tab w:val="right" w:pos="9700"/>' : '') + '</w:tabs>';
+    }
     if (style === 'Title') pPr += '<w:spacing w:before="80" w:after="60"/>';
     else if (style === 'Question') pPr += '<w:spacing w:before="80" w:after="60" w:line="300" w:lineRule="auto"/><w:keepLines/>';
     else if (style === 'AnswerStep') pPr += '<w:spacing w:before="0" w:after="20" w:line="280" w:lineRule="auto"/><w:keepLines/>';
@@ -387,15 +430,23 @@
       pPr = '<w:pStyle w:val="' + escapeXml(style) + '"/>' + (pageBreakBefore ? '<w:pageBreakBefore/>' : '');
       if (block.align === 'center') pPr += '<w:jc w:val="center"/>';
       if (block.align === 'right') pPr += '<w:jc w:val="right"/>';
-      if (block.extra && block.extra.rightTab) pPr += '<w:tabs><w:tab w:val="right" w:pos="9700"/></w:tabs>';
+      if (block.extra && (block.extra.eqTab || block.extra.rightTab)) {
+        pPr += '<w:tabs>' + (block.extra.eqTab ? '<w:tab w:val="right" w:pos="' + block.extra.eqTab +
+          '"/><w:tab w:val="left" w:pos="' + (block.extra.eqTab+30) + '"/>' : '') +
+          (block.extra.rightTab ? '<w:tab w:val="right" w:pos="9700"/>' : '') + '</w:tabs>';
+      }
       pPr += '<w:spacing w:before="' + (style === 'Question' ? '120' : '0') + '" w:after="' +
         (style === 'Title' ? '100' : style === 'SectionHeading' ? '60' : '0') +
         '" w:line="308" w:lineRule="atLeast"/><w:keepLines/>';
     }
     var content = (block.runs || []).map(function (run) {
-      if (run.type === 'math') return mathMlToOmml(mathMlForTex(run.latex, texToMathMl), mathMlToOfficeMath);
+      if (run.type === 'math') {
+        var omml=mathMlToOmml(mathMlForTex(run.latex, texToMathMl), mathMlToOfficeMath);
+        return run.red || style === 'AnswerStep' ? redMath(omml) : omml;
+
+      }
       if (run.type === 'tab') return '<w:r>' + runProperties(style, worksheet) + '<w:tab/></w:r>';
-      return textRunXml(run, style, worksheet);
+      return textRunXml(run, run.red ? 'AnswerStep' : style, worksheet);
     }).join('');
     return '<w:p><w:pPr>' + pPr + '</w:pPr>' + content + '</w:p>';
   }
@@ -421,8 +472,16 @@
     }).join('') + '</w:tblGrid>';
     var rows = (block.rows || []).map(function (row, rowIndex) {
       var cells = row.map(function (runs, index) {
-        var content = '<w:p><w:pPr><w:spacing w:after="40"/></w:pPr>' + (runs || []).map(function (run) {
-          return run.type === 'math' ? mathMlToOmml(mathMlForTex(run.latex, texToMathMl), mathMlToOfficeMath) : textRunXml(run, 'Normal', !!(block.rowHeightsCm || []).length);
+        var width=columnWidths[index];
+        var tabs=block.pairedCells && block.pairedCells[rowIndex] && block.pairedCells[rowIndex][index] ?
+          '<w:tabs><w:tab w:val="center" w:pos="'+Math.round(width*.5)+'"/><w:tab w:val="left" w:pos="'+Math.round(width*.58)+'"/></w:tabs>' : '';
+        var content = '<w:p><w:pPr>'+tabs+'<w:spacing w:after="40"/></w:pPr>' + (runs || []).map(function (run) {
+          if (run.type==='tab') return '<w:r><w:tab/></w:r>';
+          if (run.type === 'math') {
+            var omml=mathMlToOmml(mathMlForTex(run.latex, texToMathMl), mathMlToOfficeMath);
+            return run.red ? redMath(omml) : omml;
+          }
+          return textRunXml(run, run.red ? 'AnswerStep' : 'Normal', !!(block.rowHeightsCm || []).length);
         }).join('') + '</w:p>';
         return '<w:tc><w:tcPr><w:tcW w:w="' + columnWidths[index] + '" w:type="dxa"/></w:tcPr>' + content + '</w:tc>';
       }).join('');
