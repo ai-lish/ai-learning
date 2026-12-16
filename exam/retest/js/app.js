@@ -8,6 +8,16 @@
   var SCHOOL_DEFAULT_EN = 'Assembly of God Hebron Secondary School';
   var UI_TEXT = {
     zh: {
+      'worksheet.s1.name': '1A 聖誕假期功課',
+      'worksheet.s4.name': '4CD3 聖誕假期功課',
+      'worksheet.s1.description': '工作紙 · 第 1–4、7、8 章',
+      'worksheet.s4.description': '工作紙 · 初中基礎及第 1–5 章',
+      'worksheet.group': '工作紙',
+      'worksheet.year': '學年',
+      'worksheet.class': '班別',
+      'worksheet.date': '呈交日期（可留空）',
+      'worksheet.print': '列印工作紙',
+      'worksheet.answers': '列印答案',
       'browser.title': '測考專區｜補測生成',
       'home.link': '← 返回首頁',
       'home.aria': '返回首頁',
@@ -148,6 +158,16 @@
       'school.listUnavailable': '學校名單未能載入；仍可手動輸入任何名稱。'
     },
     en: {
+      'worksheet.s1.name': '1A Christmas Holiday Homework',
+      'worksheet.s4.name': '4CD3 Christmas Holiday Homework',
+      'worksheet.s1.description': 'Worksheet · Chapters 1–4, 7 and 8',
+      'worksheet.s4.description': 'Worksheet · Junior foundations and Chapters 1–5',
+      'worksheet.group': 'Worksheets',
+      'worksheet.year': 'Academic year',
+      'worksheet.class': 'Class',
+      'worksheet.date': 'Submission date (optional)',
+      'worksheet.print': 'Print worksheet',
+      'worksheet.answers': 'Print answers',
       'browser.title': 'Test & Retest | Retest Generator',
       'home.link': '← Home',
       'home.aria': 'Return to home page',
@@ -301,6 +321,12 @@
   ];
   var EXAM_BOUNDARY_TEXT_EN = 'Answers written in the margins will not be marked.';
   var ASSESSMENTS = [
+    { id: 's1-xmas-2026', grade: 's1', gradeLabelKey: 'grade.s1', paperLanguage: 'zh',
+      labelKey: 'worksheet.s1.name', descriptionKey: 'worksheet.s1.description', worksheet: true, defaultClass: '1A',
+      firstGeneratedVersion: 1, script: './js/s1-xmas-2026.js', exportName: 'HolidayS1Xmas2026' },
+    { id: 's4-xmas-2026', grade: 's4', gradeLabelKey: 'grade.s4', paperLanguage: 'zh',
+      labelKey: 'worksheet.s4.name', descriptionKey: 'worksheet.s4.description', worksheet: true, defaultClass: '4CD3',
+      firstGeneratedVersion: 1, script: './js/s4-xmas-2026.js', exportName: 'HolidayS4Xmas2026' },
     {
       id: 's1-ch1-2-test-q9', grade: 's1', gradeLabelKey: 'grade.s1',
       labelKey: 'assessment.s1q9.name', descriptionKey: 'assessment.s1q9.description', paperLanguage: 'zh',
@@ -524,7 +550,7 @@
   }
 
   function updatePaperActionLabel() {
-    var button = document.querySelector('[data-print-kind="paper"]');
+    var button = document.querySelector('.print-actions:not(.worksheet-actions) [data-print-kind="paper"]');
     if (!button || !elements.seriesSelect) return;
     var key = elements.seriesSelect.value === 'formal' ? 'action.paperFormal' : 'action.paperRetest';
     button.dataset.i18n = key;
@@ -994,7 +1020,13 @@
       var list = elements['catalog' + grade.toUpperCase()];
       list.textContent = '';
       var assessments = ASSESSMENTS.filter(function (assessment) { return assessment.grade === grade; });
+      assessments.sort(function (a, b) { return Number(!!a.worksheet) - Number(!!b.worksheet); });
+      var worksheetHeadingAdded = false;
       assessments.forEach(function (assessment) {
+        if (assessment.worksheet && !worksheetHeadingAdded) {
+          list.appendChild(textElement('h4', 'worksheet-catalog-heading', translate('worksheet.group')));
+          worksheetHeadingAdded = true;
+        }
         var button = document.createElement('button');
         button.type = 'button';
         button.className = 'assessment-choice';
@@ -1303,9 +1335,44 @@
     }) : '';
   }
 
+  var worksheetSelection = '';
+  function updateWorksheetMode(assessment) {
+    var active = !!(assessment && assessment.worksheet);
+    var generator = byId('generator');
+    generator.classList.toggle('generator--worksheet', active);
+    byId('worksheet-settings').hidden = !active;
+    document.querySelector('.worksheet-actions').hidden = !active;
+    var formal = active && elements.seriesSelect.value === 'formal';
+    elements.versionInput.readOnly = formal;
+    generator.classList.toggle('generator--worksheet-formal', formal);
+    if (active && worksheetSelection !== assessment.id) {
+      byId('worksheet-class').value = assessment.defaultClass;
+      worksheetSelection = assessment.id;
+    } else if (!active) worksheetSelection = '';
+  }
+
   async function assignDefaultVersion(assessmentId, series, avoidCurrentVersion) {
     var request = ++versionChoiceEpoch;
     var assessment = assessmentById(assessmentId);
+    updateWorksheetMode(assessment);
+    if (assessment && assessment.worksheet) {
+      if (series === 'formal') {
+        elements.versionInput.value = 'V1';
+        updateRandomVersionControl();
+        return refreshPreview();
+      }
+      var used = new Set(historyRecords.filter(function (r) { return r.assessmentId === assessmentId; })
+        .map(function (r) { return r.version; }));
+      if (avoidCurrentVersion) used.add(avoidCurrentVersion);
+      var candidate;
+      for (var attempt = 0; attempt < 50; attempt += 1) {
+        candidate = 'V' + (100 + randomRetestVersionOffset(900));
+        if (!used.has(candidate)) break;
+      }
+      elements.versionInput.value = used.has(candidate) ? 'V2' : candidate;
+      updateRandomVersionControl();
+      return refreshPreview();
+    }
     randomVersionFallbackUsed = false;
     updateRandomVersionControl();
     var choice = { version: series === 'formal' ? 'V1' : recommendationFor(assessmentId), fallback: false };
@@ -1392,7 +1459,10 @@
   function restoreRecord(record) {
     elements.assessmentSelect.value = record.assessmentId;
     updateVersionHelp(record.assessmentId);
-    elements.dateInput.value = record.date;
+    var assessment = assessmentById(record.assessmentId);
+    updateWorksheetMode(assessment);
+    if (assessment && assessment.worksheet) byId('worksheet-date').value = record.date;
+    else elements.dateInput.value = record.date;
     elements.versionInput.value = record.version;
     elements.schoolInput.value = record.schoolName;
     selectedSchool = null;
@@ -2671,6 +2741,10 @@
     if (!assessment || !currentResult) return false;
     var currentMatch = currentResult.version.match(/^V([1-9][0-9]*)$/);
     if (!currentMatch) return false;
+    if (assessment.worksheet) {
+      if (elements.seriesSelect.value === 'formal') return false;
+      return assignDefaultVersion(assessment.id, elements.seriesSelect.value, currentResult.version);
+    }
     var nextVersion = hasPrintedVersion(assessment.id, currentResult.version)
       ? recommendationFor(assessment.id)
       : 'V' + (Number(currentMatch[1]) + 1);
@@ -2678,11 +2752,57 @@
     return refreshPreview();
   }
 
+  async function renderWorksheetPreview(assessment, epoch) {
+    try {
+      var module = await loadModule(assessment);
+      if (epoch !== renderEpoch) return false;
+      var series = elements.seriesSelect.value;
+      var result = module.generate(elements.versionInput.value.trim(), series);
+      if (!module.verify(result.version, series).valid) throw Error('Invalid worksheet');
+      var data = result.worksheetData;
+      var settings = {
+        year: byId('worksheet-year').value.trim() || data.academicYear,
+        className: byId('worksheet-class').value.trim() || assessment.defaultClass,
+        date: byId('worksheet-date').value,
+        version: result.version,
+        series: series
+      };
+      settings.rebuildMetadata = {
+        assessmentId: assessment.id, series: series, version: result.version,
+        fingerprint: window.HolidayWorksheetGenerator.fingerprint(data, settings)
+      };
+      if (window.MathJax && window.MathJax.typesetClear) window.MathJax.typesetClear([elements.printRoot]);
+      var paper = window.HolidayWorksheetRenderer.render(data, settings, false, appendPlainOrMath);
+      var answers = window.HolidayWorksheetRenderer.render(data, settings, true, appendPlainOrMath);
+      elements.printRoot.dataset.layout = 'worksheet';
+      elements.previewSection.classList.remove('preview-section--exam-layout');
+      elements.printRoot.replaceChildren.apply(elements.printRoot, paper.concat(answers));
+      updatePreviewScale();
+      elements.previewSummary.textContent = assessmentName(assessment) + ' · 8 + 8 頁';
+      if (!window.MathJax || !window.MathJax.typesetPromise) {
+        elements.printRoot.replaceChildren(makePlaceholder('placeholder.mathjaxLoading'));
+        return false;
+      }
+      if (window.MathJax.startup && window.MathJax.startup.promise) await window.MathJax.startup.promise;
+      await window.MathJax.typesetPromise([elements.printRoot]);
+      if (epoch !== renderEpoch) return false;
+      currentModule = module;
+      currentResult = { version: result.version, worksheetSettings: settings };
+      setPrintButtonState(true);
+      return true;
+    } catch (error) {
+      if (epoch === renderEpoch) elements.printRoot.replaceChildren(makePlaceholder('status.generationError', true));
+      return false;
+    }
+  }
+
   async function refreshPreview() {
     var epoch = ++renderEpoch;
     var assessment = assessmentById(elements.assessmentSelect.value);
+    updateWorksheetMode(assessment);
     currentResult = null;
     setPrintButtonState(false);
+    if (assessment && assessment.worksheet) return renderWorksheetPreview(assessment, epoch);
     updateFormalVersionWarning();
     updateVersionLimitWarning();
     var examLayout = elements.layoutSelect.value === 'exam';
@@ -2783,7 +2903,7 @@
     var record = {
       assessmentId: assessment.id,
       version: currentResult.version,
-      date: elements.dateInput.value,
+      date: assessment.worksheet ? (currentResult.worksheetSettings.date || localDateValue()) : elements.dateInput.value,
       schoolName: paperSchoolName(assessment, elements.schoolInput.value, selectedSchool),
       category: category,
       timestamp: Date.now()
@@ -2830,8 +2950,11 @@
     var previewReady = await refreshPreview();
     if (!previewReady || !currentResult) return;
     var assessment = assessmentById(elements.assessmentSelect.value);
-    var printFilename = buildPrintFilename(assessment, elements.dateInput.value, currentResult.version, category,
-      undefined, elements.seriesSelect.value);
+    var printFilename = assessment.worksheet ?
+      window.HolidayWorksheetRenderer.filename(currentResult.worksheetSettings.date,
+        currentResult.worksheetSettings.className, category === 'answers', localDateValue(), currentResult.version, currentResult.worksheetSettings.series) :
+      buildPrintFilename(assessment, elements.dateInput.value, currentResult.version, category,
+        undefined, elements.seriesSelect.value);
     document.body.dataset.printMode = category;
     setPrintLastPage(category);
     addPrintRecord(category);
@@ -2936,6 +3059,9 @@
   }
 
   function bindEvents() {
+    ['worksheet-year', 'worksheet-class', 'worksheet-date'].forEach(function (id) {
+      byId(id).addEventListener('change', refreshPreview);
+    });
     Array.prototype.forEach.call(document.querySelectorAll('[data-language]'), function (button) {
       button.addEventListener('click', function () { applyLanguage(button.dataset.language, true); });
     });
