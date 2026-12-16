@@ -52,7 +52,22 @@ const forbiddenContent = [
   /[?&](?:id|fileId|driveId|spreadsheetId|studentId|teacherId|classId|token|key)=/i
 ];
 const externalUrlPattern = /\bhttps?:\/\/[^\s"'<>`)]+/gi;
-const nonNetworkUrls = new Set(['http://www.w3.org/2000/svg']);
+// DOCX XML namespace identifiers; names, not links. Match exact identifiers only.
+const nonNetworkUrls = new Set([
+  'http://www.w3.org/2000/svg',
+  'http://schemas.openxmlformats.org/drawingml/2006/main',
+  'http://schemas.openxmlformats.org/drawingml/2006/picture',
+  'http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing',
+  'http://schemas.openxmlformats.org/officeDocument/2006/math',
+  'http://schemas.openxmlformats.org/officeDocument/2006/relationships',
+  'http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer',
+  'http://schemas.openxmlformats.org/officeDocument/2006/relationships/image',
+  'http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument',
+  'http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles',
+  'http://schemas.openxmlformats.org/package/2006/content-types',
+  'http://schemas.openxmlformats.org/package/2006/relationships',
+  'http://schemas.openxmlformats.org/wordprocessingml/2006/main',
+]);
 // Tagged PDFs can embed these XML namespace identifiers in metadata; they are names, not links.
 const pdfNamespaceUrls = new Set([
   'http://ns.adobe.com/pdf/1.3/',

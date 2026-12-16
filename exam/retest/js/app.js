@@ -121,6 +121,7 @@
       'status.mathjaxError': '數學排版未能載入，暫不能列印。',
       'status.ready': '題目已驗算。試卷 {paperPages} 頁，答案 {answerPages} 頁。',
       'status.generationError': '無法生成這個版本。',
+      'status.wordExportError': 'Word 匯出失敗；請確認數學排版已完成後再試。',
       'status.localSaveError': '無法保存本機列印記錄；出卷及列印仍可使用。',
       'placeholder.chooseAssessment': '選擇補測及版本後，這裡會顯示試卷與答案預覽。',
       'placeholder.version': '請輸入版本，例如 V4。',
@@ -133,6 +134,8 @@
       'action.paperFormal': '列印正式測驗卷',
       'action.answers': '列印答案',
       'action.practice': '匯出練習',
+      'action.wordPaper': '匯出 Word（題卷）',
+      'action.wordAnswers': '匯出 Word（評卷參考）',
       'action.newVersion': '再出一份',
       'action.randomVersion': '重新抽版本',
       'action.practiceNote': '「匯出練習」會同時列印試卷及答案頁。',
@@ -271,6 +274,7 @@
       'status.mathjaxError': 'Mathematical typesetting failed to load; printing is unavailable.',
       'status.ready': 'Questions verified. Paper: {paperPages} page(s); answers: {answerPages} page(s).',
       'status.generationError': 'This version could not be generated.',
+      'status.wordExportError': 'Word export failed. Confirm mathematical typesetting is ready and try again.',
       'status.localSaveError': 'Local print history could not be saved; paper generation and printing are still available.',
       'placeholder.chooseAssessment': 'Choose a retest and version to preview the paper and answers here.',
       'placeholder.version': 'Enter a version, for example V4.',
@@ -283,6 +287,8 @@
       'action.paperFormal': 'Print formal test paper',
       'action.answers': 'Print answers',
       'action.practice': 'Export practice copy',
+      'action.wordPaper': 'Export Word (paper)',
+      'action.wordAnswers': 'Export Word (marking scheme)',
       'action.newVersion': 'Generate another version',
       'action.randomVersion': 'Draw another version',
       'action.practiceNote': 'Export practice copy prints the paper and answer pages together.',
@@ -1480,6 +1486,7 @@
       if (match.index > cursor) parent.appendChild(document.createTextNode(text.slice(cursor, match.index)));
       var math = document.createElement('span');
       math.className = 'math-inline';
+      math.dataset.latex = match[1];
       math.textContent = '\\(\\displaystyle ' + match[1] + '\\)';
       parent.appendChild(math);
       cursor = pattern.lastIndex;
@@ -1490,7 +1497,9 @@
   function appendMath(parent, formula) {
     var math = document.createElement('span');
     math.className = 'math-inline';
-    math.textContent = '\\(\\displaystyle ' + String(formula || '') + '\\)';
+    var latex = String(formula || '');
+    math.dataset.latex = latex;
+    math.textContent = '\\(\\displaystyle ' + latex + '\\)';
     parent.appendChild(math);
   }
 
@@ -2727,7 +2736,17 @@
     Array.prototype.forEach.call(document.querySelectorAll('[data-print-kind]'), function (button) {
       button.disabled = !enabled;
     });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-word-export]'), function (button) {
+      button.disabled = !enabled;
+    });
     if (elements.newVersionButton) elements.newVersionButton.disabled = !enabled;
+  }
+
+  function updateWordExportVisibility(assessment) {
+    var visible = !!assessment;
+    Array.prototype.forEach.call(document.querySelectorAll('[data-word-export]'), function (button) {
+      button.hidden = !visible || !!button.closest('.worksheet-actions') !== !!assessment.worksheet;
+    });
   }
 
   function hasPrintedVersion(assessmentId, version) {
@@ -2799,6 +2818,7 @@
   async function refreshPreview() {
     var epoch = ++renderEpoch;
     var assessment = assessmentById(elements.assessmentSelect.value);
+    updateWordExportVisibility(assessment);
     updateWorksheetMode(assessment);
     currentResult = null;
     setPrintButtonState(false);
@@ -2972,6 +2992,55 @@
     }
   }
 
+  async function exportWordDocument(category) {
+    if (category !== 'paper' && category !== 'answers') return false;
+    var assessment = assessmentById(elements.assessmentSelect.value);
+    if (!assessment) return false;
+    var previewReady = await refreshPreview();
+    if (!previewReady || !currentResult || !currentModule) return false;
+    if (!window.RetestWordExport || !window.MathJax || typeof window.MathJax.tex2mml !== 'function') {
+      setSelectionStatus('status.wordExportError', true);
+      return false;
+    }
+    try {
+      var selector = category === 'paper' ? '.exam-page' : '.answer-page';
+      var pageElements = Array.prototype.slice.call(elements.printRoot.querySelectorAll(selector));
+      if (!pageElements.length) throw new Error('No current preview pages were found.');
+      var model = window.RetestWordExport.modelFromDom(pageElements, category, {
+        assessmentId: assessment.id,
+        version: currentResult.version,
+        layout: elements.layoutSelect.value,
+        series: elements.seriesSelect.value,
+        worksheet: !!assessment.worksheet
+      });
+      model.images = await window.RetestWordExport.loadImages(pageElements);
+      var bytes = window.RetestWordExport.createDocx(model, window.MathJax.tex2mml.bind(window.MathJax),
+        window.RetestMathMLToOMML && window.RetestMathMLToOMML.mml2omml);
+      var basename = assessment.worksheet ?
+        window.HolidayWorksheetRenderer.filename(currentResult.worksheetSettings.date,
+          currentResult.worksheetSettings.className, category === 'answers', localDateValue(),
+          currentResult.version, currentResult.worksheetSettings.series) :
+        buildPrintFilename(assessment, elements.dateInput.value, currentResult.version, category,
+          undefined, elements.seriesSelect.value);
+      if (!basename) throw new Error('The current filename could not be created.');
+      var blob = new Blob([bytes], {
+        type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+      });
+      var url = URL.createObjectURL(blob);
+      var link = document.createElement('a');
+      link.href = url;
+      link.download = basename + '.docx';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+      return true;
+    } catch (error) {
+      setSelectionStatus('status.wordExportError', true);
+      return false;
+    }
+  }
+
   function renderSuggestions(query) {
     var box = elements.schoolSuggestions;
     box.textContent = '';
@@ -3140,6 +3209,8 @@
       if (catalogChoice) restoreFocus(catalogChoice.dataset.assessmentId);
       var printButton = event.target.closest('[data-print-kind]');
       if (printButton && !printButton.disabled) printCategory(printButton.dataset.printKind);
+      var wordButton = event.target.closest('[data-word-export]');
+      if (wordButton && !wordButton.disabled) exportWordDocument(wordButton.dataset.wordExport);
     });
     function bindAuthState() {
       if (!window.AuthState || typeof window.AuthState.onChange !== 'function') return false;
