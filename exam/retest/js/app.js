@@ -8,6 +8,22 @@
   var SCHOOL_DEFAULT_EN = 'Assembly of God Hebron Secondary School';
   var UI_TEXT = {
     zh: {
+      'nav.label': "本頁分段",
+      'nav.holiday': "假期功課",
+      'nav.retest': "補測及正式測驗",
+      'holiday.eyebrow': "2026 聖誕假期",
+      'holiday.description': "紙本必須遞交；網上練習屬自選延伸，開放後同一個 QR 直達。",
+      'holiday.pages': "頁數",
+      'holiday.partA': "甲部",
+      'holiday.partB': "乙部",
+      'holiday.basic': "26 題基礎短答",
+      'holiday.worked': "14 題須列式",
+      'holiday.word': "匯出 Word",
+      'holiday.online': "網上練習（自選延伸）",
+      'holiday.onlineNote': "開放後可掃紙本上的 QR。",
+      'holiday.pending': "準備中",
+      'holiday.open': "開啟 ↗",
+      'holiday.m2': "M2：假期功課沿用 12 月 14 日派發的 M2 Revision Ch1–3（DSE）工作紙，這裡不另設列印。",
       'worksheet.s1.name': '1A 聖誕假期功課',
       'worksheet.s4.name': '4CD3 聖誕假期功課',
       'worksheet.s1.description': '工作紙 · 第 1–4、7、8 章',
@@ -41,7 +57,7 @@
       'auth.toast.failure': '登入失敗，請稍後再試',
       'intro.eyebrow': 'AI Learning · 考試與溫習',
       'intro.title': '測考專區',
-      'intro.description': '選擇已建立的補測，輸入版本、日期及學校名稱，產生可列印的 A4 試卷與評卷參考。',
+      'intro.description': '假期功課、補測及正式測驗都在這裡列印；選好後直接預覽 A4 題卷與答案。',
       'language.group': '語言',
       'language.label': '語言',
       'language.zh': '中文',
@@ -161,6 +177,22 @@
       'school.listUnavailable': '學校名單未能載入；仍可手動輸入任何名稱。'
     },
     en: {
+      'nav.label': "Page sections",
+      'nav.holiday': "Holiday homework",
+      'nav.retest': "Retests and formal tests",
+      'holiday.eyebrow': "Christmas holiday 2026",
+      'holiday.description': "Submit the printed work. Online practice is optional and will be available through the QR code.",
+      'holiday.pages': "Pages",
+      'holiday.partA': "Part A",
+      'holiday.partB': "Part B",
+      'holiday.basic': "26 short answers",
+      'holiday.worked': "14 worked questions",
+      'holiday.word': "Export Word",
+      'holiday.online': "Online practice (optional)",
+      'holiday.onlineNote': "Scan the QR code on the worksheet when available.",
+      'holiday.pending': "Coming soon",
+      'holiday.open': "Open ↗",
+      'holiday.m2': "M2: Use the M2 Revision Ch1–3 (DSE) worksheet issued on 14 December. No separate printout is provided here.",
       'worksheet.s1.name': '1A Christmas Holiday Homework',
       'worksheet.s4.name': '4CD3 Christmas Holiday Homework',
       'worksheet.s1.description': 'Worksheet · Chapters 1–4, 7 and 8',
@@ -194,7 +226,7 @@
       'auth.toast.failure': 'Sign-in failed. Please try again later.',
       'intro.eyebrow': 'AI Learning · Assessments and Revision',
       'intro.title': 'Test & Retest',
-      'intro.description': 'Choose a retest, enter its version, date and school name, then create printable A4 papers and marking schemes.',
+      'intro.description': 'Print holiday worksheets, retests and formal tests here. Select an item to preview A4 papers and answers.',
       'language.group': 'Language',
       'language.label': 'Language',
       'language.zh': '中文',
@@ -1025,7 +1057,7 @@
     ['s1', 's4', 'm2'].forEach(function (grade) {
       var list = elements['catalog' + grade.toUpperCase()];
       list.textContent = '';
-      var assessments = ASSESSMENTS.filter(function (assessment) { return assessment.grade === grade; });
+      var assessments = ASSESSMENTS.filter(function (assessment) { return assessment.grade === grade && !assessment.worksheet; });
       assessments.sort(function (a, b) { return Number(!!a.worksheet) - Number(!!b.worksheet); });
       var worksheetHeadingAdded = false;
       assessments.forEach(function (assessment) {
@@ -3127,7 +3159,49 @@
     }
   }
 
+  async function useHolidayCard(card, action) {
+    var id = card.dataset.holidayCard;
+    var assessment = assessmentById(id);
+    if (!assessment || !assessment.worksheet) return;
+    elements.assessmentSelect.value = id;
+    elements.seriesSelect.value = 'formal';
+    elements.versionInput.value = 'V1';
+    updateWorksheetMode(assessment);
+    byId('worksheet-year').value = card.querySelector('[data-holiday-year]').value;
+    byId('worksheet-class').value = card.querySelector('[data-holiday-class]').value;
+    byId('worksheet-date').value = card.querySelector('[data-holiday-date]').value;
+    updatePaperActionLabel();
+    updateRandomVersionControl();
+    if (!await refreshPreview()) return;
+    if (action === 'word') await exportWordDocument('paper');
+    else await printCategory(action);
+  }
+
+  function updateSectionNavigation() {
+    var links = Array.prototype.slice.call(document.querySelectorAll('.section-nav a'));
+    var active = links[0];
+    links.forEach(function (link) {
+      var section = byId(link.getAttribute('href').slice(1));
+      if (section && section.getBoundingClientRect().top <= 100) active = link;
+    });
+    links.forEach(function (link) {
+      if (link === active) link.setAttribute('aria-current', 'location');
+      else link.removeAttribute('aria-current');
+    });
+  }
+
   function bindEvents() {
+    document.querySelector('.section-nav').addEventListener('click', function (event) {
+      var link = event.target.closest('a');
+      if (link) {
+        document.querySelectorAll('.section-nav a').forEach(function (item) {
+          if (item === link) item.setAttribute('aria-current', 'location');
+          else item.removeAttribute('aria-current');
+        });
+      }
+    });
+    window.addEventListener('scroll', updateSectionNavigation, { passive: true });
+    updateSectionNavigation();
     ['worksheet-year', 'worksheet-class', 'worksheet-date'].forEach(function (id) {
       byId(id).addEventListener('change', refreshPreview);
     });
@@ -3205,6 +3279,11 @@
       if (!elements.schoolSuggestions.contains(event.target) && event.target !== elements.schoolInput) hideSuggestions();
     });
     document.addEventListener('click', function (event) {
+      var holidayAction = event.target.closest('[data-holiday-action]');
+      if (holidayAction) {
+        useHolidayCard(holidayAction.closest('[data-holiday-card]'), holidayAction.dataset.holidayAction);
+        return;
+      }
       var catalogChoice = event.target.closest('[data-assessment-id]');
       if (catalogChoice) restoreFocus(catalogChoice.dataset.assessmentId);
       var printButton = event.target.closest('[data-print-kind]');
