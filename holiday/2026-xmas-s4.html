@@ -51,6 +51,14 @@
     .fields input { min-width: 0; width: min(100%, 220px); background: var(--practice-card); }
     .fields label { display: flex; align-items: center; gap: 5px; }
     .fields label:has(input) { min-width: 0; }
+    .answer-entry { position: relative; display: block; min-width: 0; width: min(100%, 220px); border: 1px solid var(--practice-line); border-radius: 9px; background: var(--practice-card); }
+    .answer-entry:focus-within { outline: 3px solid #d18b00; outline-offset: 2px; }
+    .answer-entry input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: text; }
+    .answer-preview { display: block; min-height: 44px; padding: 8px 12px; overflow-x: auto; white-space: nowrap; pointer-events: none; text-align: left; }
+    .answer-preview mjx-container { display: inline-block; margin: 0 !important; }
+    .answer-entry:focus-within .answer-preview::after { content: '|'; animation: answer-blink 1s step-end infinite; }
+    @keyframes answer-blink { 50% { opacity: 0; } }
+    @media (prefers-reduced-motion: reduce) { .answer-entry:focus-within .answer-preview::after { animation: none; } }
     .symbols { gap: 5px; margin: 8px 0; }
     .symbols button { min-width: 44px; padding: 5px; }
     .example { font-size: .9rem; margin: 6px 0; }
@@ -372,6 +380,111 @@
     else root.S4OnlineCore = api;
   })(typeof globalThis !== 'undefined' ? globalThis : this);
   </script>
+  <script id="answer-preview">
+  (function (root) {
+    'use strict';
+    function answerToTex(input) {
+      const s = String(input).slice(0,300).replace(/<[^>]*>/g,'').replace(/\\[a-zA-Z]*/g,'')
+        .replace(/[^0-9a-zA-Z. +\-−*×÷/^()√={}<>]/g,'')
+        .replace(/\^\{([a-zA-Z0-9]+)\}/g,'^($1)').replace(/[{}]/g,'')
+        .replace(/−/g,'-').replace(/\s+/g,'');
+      let p = 0;
+      const group = (text, inner) => ({text, inner});
+      function atom() {
+        if (s[p] === '(') {
+          p++; const inner = expression();
+          if (s[p++] !== ')') throw Error('Incomplete group');
+          return group('\\left(' + inner + '\\right)',inner);
+        }
+        if (s.slice(p,p+4) === 'sqrt' && s[p+4] === '(') {
+          p += 4; const a = atom(); return group('\\sqrt{' + a.inner + '}');
+        }
+        if (s[p] === '√') {
+          p++; const a = atom(); return group('\\sqrt{' + (a.inner === undefined ? a.text : a.inner) + '}');
+        }
+        const m = s.slice(p).match(/^(?:\d+(?:\.\d*)?|\.\d+|[a-zA-Z])/);
+        if (!m) throw Error('Expected atom');
+        p += m[0].length; return group(m[0]);
+      }
+      function power() {
+        let a = atom();
+        if (s[p] === '^') {
+          p++; let exponent;
+          if (s[p] === '(') { const b = atom(); exponent = b.inner; }
+          else {
+            const m = s.slice(p).match(/^[a-zA-Z0-9.]+/);
+            if (!m) throw Error('Incomplete exponent');
+            p += m[0].length; exponent = m[0];
+          }
+          a = group(a.text + '^{' + exponent + '}');
+        }
+        return a;
+      }
+      function product() {
+        let out = '';
+        while (p < s.length && !/[+\-/)=<>]/.test(s[p])) {
+          if (/[ *×÷]/.test(s[p])) {
+            const op = s[p++]; out += op === '÷' ? ' \\div ' : ' \\times ';
+          } else out += power().text;
+        }
+        if (!out) throw Error('Expected product');
+        return out;
+      }
+      function fraction() {
+        // A grouped operand loses its outer parentheses only inside a fraction.
+        const start = p; let left = product();
+        const operand = (a,b,rendered) => {
+          if (s[a] !== '(') return rendered;
+          let depth = 0;
+          for (let j=a; j<b; j++) {
+            if (s[j] === '(') depth++;
+            if (s[j] === ')' && --depth === 0) {
+              if (j === b-1) return rendered.slice(6,-7);
+              break;
+            }
+          }
+          return rendered;
+        };
+        let end = p;
+        while (s[p] === '/') {
+          p++; const rightStart = p;
+          const right = product();
+          left = '\\frac{' + operand(start,end,left) + '}{' + operand(rightStart,p,right) + '}';
+          end = p;
+        }
+        return left;
+      }
+      function expression() {
+        let out = '';
+        while (p < s.length && s[p] !== ')') {
+          if (/[+\-=<>]/.test(s[p])) {
+            const op = s.slice(p,p+2);
+            if (op === '>=' || op === '<=') { out += op === '>=' ? '\\ge ' : '\\le '; p+=2; }
+            else out += s[p++];
+          } else out += fraction();
+        }
+        return out;
+      }
+      try { const tex = expression(); return p === s.length ? tex : ''; }
+      catch (_) { return ''; }
+    }
+    function answerDisplayState(input) {
+      const s = String(input).trim();
+      if (!s) return null;
+      let depth = 0;
+      for (const c of s.replace(/\^\{([a-zA-Z0-9]+)\}/g,'^($1)')) {
+        if (c === '(') depth++;
+        if (c === ')' && --depth < 0) return {raw:true};
+      }
+      if (depth || /[\^/√=+\-−*×÷<>]$/.test(s) || /sqrt$/i.test(s)) return {raw:true};
+      const tex = answerToTex(s);
+      return tex ? {raw:false, tex:'\\displaystyle ' + tex} : {raw:true};
+    }
+    const api = {answerToTex, answerDisplayState};
+    if (typeof module === 'object' && module.exports) module.exports = api;
+    else root.AnswerPreview = api;
+  })(typeof globalThis !== 'undefined' ? globalThis : this);
+  </script>
   <script id="s4-pick-core">
   (function (root) {
     'use strict';
@@ -423,6 +536,7 @@
     }
     function typeset() {
       if (window.MathJax && MathJax.typesetPromise) MathJax.typesetPromise([host,single]).catch(() => {});
+      document.querySelectorAll('.answer-entry input').forEach(n => n.dispatchEvent(new Event('answer-refresh')));
     }
     function clearMath(node) {
       if (window.MathJax && MathJax.typesetClear) MathJax.typesetClear([node]);
@@ -464,7 +578,28 @@
         const wrap = el('label',label), n = el('input');
         n.type = 'text'; n.autocomplete = 'off'; n.setAttribute('aria-label','第 ' + (index+1) + ' 題 ' + label);
         if (numeric) n.inputMode = 'text';
-        wrap.append(n); fields.append(wrap); inputs.push(n); return n;
+        const entry = el('span',undefined,'answer-entry'), preview = el('span',undefined,'answer-preview');
+        preview.setAttribute('aria-hidden','true');
+        function end() { n.setSelectionRange(n.value.length,n.value.length); }
+        function refresh() {
+          const state = AnswerPreview.answerDisplayState(n.value);
+          preview.replaceChildren();
+          if (state && !state.raw && window.MathJax && MathJax.tex2chtml) {
+            try {
+              const math = MathJax.tex2chtml(state.tex,{display:false});
+              const doc = MathJax.startup.document;
+              doc.clear();
+              doc.updateDocument();
+              preview.append(math);
+            }
+            catch (_) { preview.textContent = n.value; }
+          } else preview.textContent = n.value;
+          preview.scrollLeft = preview.scrollWidth;
+        }
+        ['focus','click','keyup'].forEach(event => n.addEventListener(event,end));
+        n.addEventListener('input',() => { end(); refresh(); });
+        n.addEventListener('answer-refresh',refresh);
+        entry.append(n,preview); wrap.append(entry); fields.append(wrap); inputs.push(n); return n;
       }
       if (type === 'coordinate') { input('x',true); input('y',true); }
       else if (type === 'roots') { input('第一根',true); input('第二根',true); }
@@ -480,7 +615,8 @@
         const n = inputs[0], symbols = el('div',undefined,'symbols');
         [['√','sqrt('],['^','^'],['i','i'],['−','−'],['(','('],[')',')'],['/','/']].forEach(([label,value]) => {
           const b = button(label); b.addEventListener('click', () => {
-            n.focus(); n.setRangeText(value,n.selectionStart,n.selectionEnd,'end');
+            n.focus(); n.setRangeText(value,n.value.length,n.value.length,'end');
+            n.dispatchEvent(new Event('input',{bubbles:true}));
           }); symbols.append(b);
         });
         form.append(symbols,el('p','輸入示範：(x-3)(x+3)、4√3、x^2-6x+9','example'));

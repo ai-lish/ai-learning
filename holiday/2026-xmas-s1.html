@@ -32,12 +32,20 @@
     .status { justify-content:space-between; }
     progress { width:100%; height:10px; accent-color:var(--primary); }
     .answer { margin:18px 0; }
-    .answer input { min-width:0; flex:1; width:100px; height:48px; border:1px solid var(--line); border-radius:8px; padding:8px; background:white; color:var(--ink); }
+    .answer-field { position:relative; flex:1 1 100px; min-width:0; border:1px solid var(--line); border-radius:8px; background:white; }
+    .answer-field:focus-within { outline:3px solid var(--focus); outline-offset:2px; }
+    .answer-field input { position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:text; z-index:1; }
+    #answer-display { display:flex; align-items:center; gap:3px; min-height:46px; min-width:0; padding:8px; overflow-x:auto; font-size:1.2rem; white-space:nowrap; }
+    #answer-display > .answer-content { flex:none; }
+    #answer-display mjx-container { max-width:none; overflow:visible; margin:0; }
+    .answer-caret { display:none; flex:none; width:2px; height:1.25em; background:var(--ink); animation:answer-blink 1s step-end infinite; }
+    .answer-field:focus-within .answer-caret { display:block; }
+    @keyframes answer-blink { 50% { opacity:0; } }
+    @media (prefers-reduced-motion:reduce) { .answer-caret { animation:none; } }
     .keys { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:6px; margin:12px 0; }
     .keys button { padding:6px 2px; }
     .keys .variable-key { font-family:"Times New Roman",serif; font-style:italic; font-size:1.3rem; }
     .keys .multiply-key { font-family:system-ui,sans-serif; font-style:normal; font-size:1.4rem; }
-    .answer-preview { min-height:44px; min-width:0; max-width:100%; overflow-wrap:anywhere; overflow-x:auto; margin:8px 0; color:var(--ink); font-size:1.2rem; }
     .feedback { border-left:4px solid var(--good); background:#E7F4EC; padding:12px; margin:12px 0; overflow-wrap:anywhere; }
     .feedback.wrong { border-color:var(--bad); background:#FBEAE8; }
     .choices { display:flex; gap:10px; margin:14px 0; }
@@ -84,10 +92,12 @@
       <div id="input-area">
         <div class="answer" id="entry">
           <span id="prefix"></span>
-          <input id="answer" aria-label="答案" inputmode="none" autocomplete="off">
+          <div class="answer-field">
+            <div id="answer-display" aria-hidden="true"><span class="answer-content"></span><span class="answer-caret"></span></div>
+            <input id="answer" aria-label="答案" inputmode="none" autocomplete="off">
+          </div>
           <span id="suffix"></span>
         </div>
-        <div class="answer-preview" id="answer-preview-line" aria-live="polite" hidden></div>
         <div class="keys" id="keys" aria-label="虛擬鍵盤"></div>
       </div>
       <div id="choices" class="choices" hidden></div>
@@ -201,6 +211,18 @@ function answerToTex(input) {
   }
   return result;
 }
+function answerDisplayState(input) {
+  const text=String(input ?? '');
+  const trimmed=text.trim();
+  if (!trimmed) return {raw:false,tex:''};
+  let depth=0;
+  for (const c of trimmed) {
+    if (c==='(') depth++;
+    else if (c===')' && depth>0) depth--;
+  }
+  if (/[\^/]$/.test(trimmed) || depth>0) return {raw:true,text};
+  return {raw:false,tex:answerToTex(text)};
+}
 </script>
 <script id="answer-rules">
 // This same script is loaded by the Node tests.
@@ -284,22 +306,27 @@ document.addEventListener('DOMContentLoaded', () => {
       typesetting=typesetting.then(()=>MathJax.typesetPromise([el])).catch(console.error);
     }
   }
-  let previewVersion=0;
-  function updatePreview() {
-    const version=++previewVersion, line=$('answer-preview-line');
-    const value=$('answer').value.trim();
-    // Serialize clearing and rendering with the other MathJax work.
-    typesetting=typesetting.then(async()=>{
-      if (version!==previewVersion) return;
-      if (window.MathJax && MathJax.typesetClear) MathJax.typesetClear([line]);
-      line.replaceChildren();
-      line.hidden=!value || $('input-area').hidden;
-      if (line.hidden) return;
-      line.textContent='你的答案：$\\displaystyle '+answerToTex(value)+'$';
-      if (window.MathJax && MathJax.typesetPromise) await MathJax.typesetPromise([line]);
-    }).catch(console.error);
+  const answerInput=$('answer'), display=$('answer-display'), answerContent=display.querySelector('.answer-content');
+  function moveAnswerToEnd() {
+    const end=answerInput.value.length;
+    answerInput.setSelectionRange(end,end);
   }
-  $('answer').addEventListener('input',updatePreview);
+  function updateAnswerDisplay() {
+    const state=answerDisplayState(answerInput.value);
+    if (state.raw) answerContent.textContent=state.text;
+    else if (!state.tex) answerContent.replaceChildren();
+    else {
+      try {
+        if (!window.MathJax || typeof MathJax.tex2svg!=='function') throw new Error('MathJax unavailable');
+        const svg=MathJax.tex2svg('\\displaystyle '+state.tex,{display:false});
+        if (svg.querySelector('mjx-merror, [data-mjx-error], merror')) throw new Error('Invalid TeX');
+        answerContent.replaceChildren(svg);
+      } catch (_) { answerContent.textContent=answerInput.value; }
+    }
+    display.scrollLeft=display.scrollWidth;
+  }
+  for (const event of ['focus','click','keyup','beforeinput']) answerInput.addEventListener(event,moveAnswerToEnd);
+  answerInput.addEventListener('input',()=>{ moveAnswerToEnd(); updateAnswerDisplay(); });
   function newSet(indices) {
     const next=previous.slice();
     const usedCodes=new Set();
@@ -348,7 +375,7 @@ document.addEventListener('DOMContentLoaded', () => {
   function render() {
     const single=mode==='single', item=single?singleItem:items[cursor], k=item.kind;
     checked=false; selected=''; $('answer').value=''; $('answer').disabled=false;
-    updatePreview();
+    updateAnswerDisplay();
     $('progress-text').textContent=single?'選題練習 · 第 '+(item.pos+1)+' 題 · '+item.group:'第 '+(cursor+1)+'／'+items.length+' 題';
     const stats=singleStats[item.pos];
     $('score').textContent=single?'已做 '+stats.attempts+' 次，答對 '+stats.correct+' 次':'得分 '+active.filter(x=>x.correct).length;
@@ -385,12 +412,10 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     b.onclick=()=>{
       if (checked) return;
-      const input=$('answer'), start=input.selectionStart, end=input.selectionEnd;
-      if (key==='刪除') {
-        if (start===end && start>0) input.setSelectionRange(start-1,end);
-        input.setRangeText('',input.selectionStart,input.selectionEnd,'end');
-      } else input.setRangeText(key==='÷' && (mode==='single'?singleItem:items[cursor]).kind==='fraction' ? '/' : key,input.selectionStart,input.selectionEnd,'end');
-      updatePreview();
+      const input=$('answer');
+      if (key==='刪除') input.value=input.value.slice(0,-1);
+      else input.value+=key==='÷' && (mode==='single'?singleItem:items[cursor]).kind==='fraction' ? '/' : key;
+      input.focus(); moveAnswerToEnd(); updateAnswerDisplay();
     };
     $('keys').append(b);
   }
@@ -467,7 +492,7 @@ document.addEventListener('DOMContentLoaded', () => {
       e.preventDefault(); $('advance').click();
     }
   });
-  window.addEventListener('mathjax-ready',()=>drawMath(document.querySelector('main')));
+  window.addEventListener('mathjax-ready',()=>{ drawMath(document.querySelector('main')); updateAnswerDisplay(); });
 });
 </script>
 </body>
