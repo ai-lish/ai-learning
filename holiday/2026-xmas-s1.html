@@ -40,6 +40,11 @@
     .choices { display:flex; gap:10px; margin:14px 0; }
     .choices button { flex:1; }
     .choices button[aria-pressed=true] { border:2px solid var(--primary); background:var(--soft); }
+    .pick-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(52px,1fr)); gap:8px; }
+    .pick-grid button { min-width:44px; padding:6px 2px; }
+    .pick-group { margin:16px 0; }
+    .pick-group h3 { font-size:1rem; margin:0 0 6px; }
+    .pick-grid .missed { border:2px solid var(--bad); color:var(--bad); }
     table { width:100%; border-collapse:collapse; font-size:.92rem; }
     th, td { text-align:left; padding:8px 4px; border-bottom:1px solid var(--line); overflow-wrap:anywhere; }
     .scroll { overflow-x:auto; }
@@ -59,6 +64,14 @@
     <p class="muted">共 26 題</p>
     <button class="primary" id="start">開始練習</button>
   </section>
+  <section class="card" id="pick">
+    <h2>選題練習</h2>
+    <div id="pick-groups"></div>
+    <div class="actions">
+      <button id="pick-home" hidden>返回首頁</button>
+      <button id="pick-results" hidden>查看全卷結果</button>
+    </div>
+  </section>
   <section id="quiz" hidden>
     <div class="status"><strong id="progress-text"></strong><strong id="score"></strong></div>
     <progress id="progress" max="26" value="0"></progress>
@@ -77,6 +90,11 @@
       <p id="notice" role="status"></p>
       <div id="feedback" class="feedback" role="status" hidden></div>
       <button class="primary" id="advance">核對</button>
+      <div class="actions" id="single-actions" hidden>
+        <button class="primary" id="single-again" hidden>再做一題（換數字）</button>
+        <button id="single-pick" hidden>選其他題目</button>
+        <button id="single-back">返回選題</button>
+      </div>
     </article>
     <small id="code"></small>
   </section>
@@ -141,6 +159,19 @@ function checkXmasAnswer(kind, input, expected) {
   return Number(x) === Number(y);
 }
 </script>
+<script id="pick-draw">
+function drawXmasQuestions(positions, previous, usedCodes) {
+  for (let attempt=0; attempt<2000; attempt++) {
+    const code=HolidayWorksheetGenerator.randomCode();
+    if (code===HolidayS1Xmas2026.formalCode || usedCodes.has(code)) continue;
+    const questions=HolidayS1Xmas2026.generate(code,'variant').worksheetData.basicPages.flat();
+    if (positions.some(pos=>previous[pos] && JSON.stringify(questions[pos])===JSON.stringify(previous[pos].q))) continue;
+    usedCodes.add(code);
+    return {code,questions};
+  }
+  throw Error('未能產生新題目');
+}
+</script>
 <script>
 document.addEventListener('DOMContentLoaded', () => {
   const $ = id => document.getElementById(id);
@@ -154,6 +185,8 @@ document.addEventListener('DOMContentLoaded', () => {
   const kindFor = i => ({0:'factor',4:'choice',8:'compare',5:'temperature',9:'algebra',11:'algebra',12:'choice',13:'equation',14:'equation',15:'equation',16:'precision',17:'precision',18:'precision',19:'precision',20:'percent',22:'fraction',24:'money',25:'money'})[i] || 'number';
   const groupFor = i => groups.find(g => g[1].includes(i))[0];
   let items=[], active=[], cursor=0, selected='', checked=false, log=[], previous=[];
+  let mode='full', singleItem=null, lastResult=false, pickFrom='home';
+  const singleStats=Array.from({length:26},()=>({attempts:0,correct:0}));
   const keys=['7','8','9','÷','(', '4','5','6','×',')','1','2','3','−','^','0','.','+','%','x','n','刪除'];
   let typesetting=Promise.resolve();
   function drawMath(el) {
@@ -164,17 +197,7 @@ document.addEventListener('DOMContentLoaded', () => {
   function newSet(indices) {
     const next=previous.slice();
     const usedCodes=new Set();
-    function draw(positions) {
-      for (let attempt=0; attempt<2000; attempt++) {
-        const code=HolidayWorksheetGenerator.randomCode();
-        if (code===HolidayS1Xmas2026.formalCode || usedCodes.has(code)) continue;
-        const questions=HolidayS1Xmas2026.generate(code,'variant').worksheetData.basicPages.flat();
-        if (positions.some(pos=>previous[pos] && JSON.stringify(questions[pos])===JSON.stringify(previous[pos].q))) continue;
-        usedCodes.add(code);
-        return {code,questions};
-      }
-      throw Error('未能產生新題目');
-    }
+    const draw=positions=>drawXmasQuestions(positions,previous,usedCodes);
     const shared=indices.length===26 ? draw(indices) : null;
     for (const pos of indices) {
       const {code,questions}=shared || draw([pos]);
@@ -184,17 +207,49 @@ document.addEventListener('DOMContentLoaded', () => {
     return indices.map(i => ({...next[i],pos:i}));
   }
   function start(indices) {
+    mode='full';
     items=newSet(indices); active=[]; cursor=0;
-    $('welcome').hidden=true; $('results').hidden=true; $('quiz').hidden=false;
+    $('welcome').hidden=true; $('pick').hidden=true; $('results').hidden=true; $('quiz').hidden=false;
+    render();
+  }
+  function showPick(from) {
+    pickFrom=from;
+    $('welcome').hidden=from!=='home'; $('quiz').hidden=true; $('results').hidden=from!=='results'; $('pick').hidden=false;
+    $('pick-home').hidden=from==='home'; $('pick-results').hidden=!lastResult || from==='results';
+    const container=$('pick-groups'); container.replaceChildren();
+    for (const [name,cases] of groups) {
+      const section=document.createElement('section'); section.className='pick-group';
+      const heading=document.createElement('h3'); heading.textContent=name; section.append(heading);
+      const grid=document.createElement('div'); grid.className='pick-grid';
+      order.forEach((caseId,pos)=>{
+        if (!cases.includes(caseId)) return;
+        const button=document.createElement('button');
+        const missed=lastResult && active.some(row=>row.pos===pos && !row.correct);
+        button.textContent=String(pos+1)+(missed?' 錯':'');
+        button.setAttribute('aria-label','第 '+(pos+1)+' 題'+(missed?'，答錯':''));
+        if (missed) button.className='missed';
+        button.onclick=()=>startSingle(pos);
+        grid.append(button);
+      });
+      section.append(grid); container.append(section);
+    }
+  }
+  function startSingle(pos) {
+    singleItem=newSet([pos])[0]; mode='single';
+    $('welcome').hidden=true; $('pick').hidden=true; $('results').hidden=true; $('quiz').hidden=false;
     render();
   }
   function render() {
-    const item=items[cursor], k=item.kind;
+    const single=mode==='single', item=single?singleItem:items[cursor], k=item.kind;
     checked=false; selected=''; $('answer').value=''; $('answer').disabled=false;
-    $('progress-text').textContent='第 '+(cursor+1)+'／'+items.length+' 題';
-    $('score').textContent='得分 '+active.filter(x=>x.correct).length;
-    $('progress').value=cursor;
-    $('topic').textContent=item.group+' · 原卷第 '+(item.pos+1)+' 題';
+    $('progress-text').textContent=single?'選題練習 · 第 '+(item.pos+1)+' 題 · '+item.group:'第 '+(cursor+1)+'／'+items.length+' 題';
+    const stats=singleStats[item.pos];
+    $('score').textContent=single?'已做 '+stats.attempts+' 次，答對 '+stats.correct+' 次':'得分 '+active.filter(x=>x.correct).length;
+    $('progress').hidden=single; $('progress').value=cursor;
+    $('topic').textContent=single?'':item.group+' · 原卷第 '+(item.pos+1)+' 題';
+    $('single-actions').hidden=!single; $('single-again').hidden=true; $('single-pick').hidden=true;
+    $('single-back').hidden=false;
+    $('advance').hidden=false;
     if (window.MathJax && MathJax.typesetClear) MathJax.typesetClear([$('question'),$('feedback')]);
     $('question').textContent=item.q[0]+(k==='compare'?' '+item.q[2]:'');
     $('code').textContent='練習代碼 '+item.code;
@@ -222,7 +277,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (key==='刪除') {
         if (start===end && start>0) input.setSelectionRange(start-1,end);
         input.setRangeText('',input.selectionStart,input.selectionEnd,'end');
-      } else input.setRangeText(key==='÷' && items[cursor].kind==='fraction' ? '/' : key,input.selectionStart,input.selectionEnd,'end');
+      } else input.setRangeText(key==='÷' && (mode==='single'?singleItem:items[cursor]).kind==='fraction' ? '/' : key,input.selectionStart,input.selectionEnd,'end');
     };
     $('keys').append(b);
   }
@@ -231,14 +286,17 @@ document.addEventListener('DOMContentLoaded', () => {
       if (++cursor<items.length) render(); else finish();
       return;
     }
-    const item=items[cursor], k=item.kind;
+    const item=mode==='single'?singleItem:items[cursor], k=item.kind;
     let input=(k==='choice'||k==='compare')?selected:$('answer').value.trim();
     if (!input) { $('notice').textContent='請先輸入答案'; return; }
     // Units displayed outside the input are optional for entry.
     const expected=k==='compare'?item.q[1].match(/[<>]/)[0]:item.q[1];
     let answer=input;
     const correct=checkXmasAnswer(k,answer,expected);
-    active.push({pos:item.pos,correct,input,code:item.code});
+    if (mode==='single') {
+      singleStats[item.pos].attempts++;
+      if (correct) singleStats[item.pos].correct++;
+    } else active.push({pos:item.pos,correct,input,code:item.code});
     checked=true; $('answer').disabled=true;
     for (const b of $('choices').children) b.disabled=true;
     $('notice').textContent='';
@@ -246,10 +304,19 @@ document.addEventListener('DOMContentLoaded', () => {
     box.replaceChildren();
     const label=document.createElement('strong'); label.textContent=correct?'答對了。':'答錯了。'; box.append(label);
     const p=document.createElement('p'); p.textContent='正確答案：'+(k==='compare'?expected:item.q[1]); box.append(p);
-    drawMath(box); $('score').textContent='得分 '+active.filter(x=>x.correct).length;
+    drawMath(box);
+    if (mode==='single') {
+      const stats=singleStats[item.pos];
+      $('score').textContent='已做 '+stats.attempts+' 次，答對 '+stats.correct+' 次';
+      $('advance').hidden=true; $('single-again').hidden=false; $('single-pick').hidden=false;
+      $('single-back').hidden=true;
+      return;
+    }
+    $('score').textContent='得分 '+active.filter(x=>x.correct).length;
     $('progress').value=cursor+1; $('advance').textContent=cursor===items.length-1?'查看結果':'下一題';
   };
   function finish() {
+    lastResult=true;
     const count=active.filter(x=>x.correct).length;
     log.push(active.slice());
     $('quiz').hidden=true; $('results').hidden=false;
@@ -267,12 +334,19 @@ document.addEventListener('DOMContentLoaded', () => {
     const body=table.createTBody();
     log.forEach((rows,i)=>{ const row=body.insertRow(); for (const v of [i+1,rows.filter(x=>x.correct).length,rows.length]) row.insertCell().textContent=v; });
     $('log').replaceChildren(table);
+    showPick('results');
   }
   const all=()=>start(Array.from({length:26},(_,i)=>i));
   $('start').onclick=all; $('all').onclick=all;
   $('wrong').onclick=()=>start(active.filter(x=>!x.correct).map(x=>x.pos));
+  $('single-again').onclick=()=>startSingle(singleItem.pos);
+  $('single-back').onclick=()=>showPick(pickFrom);
+  $('single-pick').onclick=()=>showPick(pickFrom);
+  $('pick-results').onclick=()=>showPick('results');
+  $('pick-home').onclick=()=>showPick('home');
+  showPick('home');
   document.addEventListener('keydown',e=>{
-    if ($('quiz').hidden || e.altKey || e.ctrlKey || e.metaKey) return;
+    if ($('quiz').hidden || (mode==='single' && checked) || e.altKey || e.ctrlKey || e.metaKey) return;
     if (e.key==='Enter' && (e.target.tagName!=='BUTTON' || (selected && $('choices').contains(e.target)))) {
       e.preventDefault(); $('advance').click();
     }

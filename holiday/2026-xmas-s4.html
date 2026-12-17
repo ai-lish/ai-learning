@@ -29,6 +29,12 @@
     main { width: min(100% - 24px, 850px); margin: 18px auto 40px; }
     h1 { font-size: clamp(1.35rem, 4vw, 2rem); line-height: 1.3; margin: 8px 0; }
     .intro, .question { background: var(--practice-card); border: 1px solid var(--practice-line); border-radius: 14px; padding: 14px; margin: 12px 0; }
+    .pick-panel { background: var(--practice-card); border: 1px solid var(--practice-line); border-radius: 14px; padding: 14px; margin: 12px 0; }
+    .pick-panel h2, .pick-panel h3 { margin: 6px 0; }
+    .pick-group { margin: 12px 0; }
+    .pick-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
+    .pick-buttons button { min-width: 44px; }
+    .pick-buttons small { display: block; font-size: .75rem; }
     .intro p { margin: 5px 0; }
     .muted, .example { color: var(--practice-muted); }
     .toolbar, .actions, .symbols, .fields { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
@@ -75,7 +81,16 @@
       </div>
     </section>
     <p id="error" role="alert" hidden></p>
+    <nav class="actions" aria-label="練習模式">
+      <button id="to-pick" type="button">返回選題</button>
+      <button id="to-full" type="button">返回全卷</button>
+    </nav>
+    <section id="pick-panel" class="pick-panel">
+      <h2>選題練習</h2>
+      <div id="pick-groups"></div>
+    </section>
     <div id="questions"></div>
+    <div id="single-question" hidden></div>
   </main>
   <script id="s4-practice-core">
   (function (root) {
@@ -357,15 +372,46 @@
     else root.S4OnlineCore = api;
   })(typeof globalThis !== 'undefined' ? globalThis : this);
   </script>
+  <script id="s4-pick-core">
+  (function (root) {
+    'use strict';
+    const groups = [
+      ['因式分解及展開',[0,1,2,3]], ['指數及根式',[4,5,7]], ['公式主項變換',[6]],
+      ['不等式',[8]], ['坐標幾何（斜率、距離、中點）',[9,10,11]], ['複數',[12,13]],
+      ['二次方程',[14,15,16,17,18,19]], ['函數及圖像',[20,21]],
+      ['多項式',[22,23]], ['直線方程',[24,25]]
+    ];
+    function grouped(order) {
+      return groups.map(([label, ids]) => ({label, numbers: ids.map(id => {
+        const index = order.indexOf(id);
+        if (index < 0) throw Error('題型資料不符。');
+        return index + 1;
+      })}));
+    }
+    function chooseOne(generator, module, index, previous, limit=50) {
+      const formal = module.generate(module.formalCode,'formal').worksheetData.basicPages.flat()[index];
+      for (let i=0; i<limit; i++) {
+        const code = generator.randomCode();
+        const item = module.generate(code,'online').worksheetData.basicPages.flat()[index];
+        if (item && item[0] !== formal[0] && item[0] !== previous) return item;
+      }
+      throw Error('未能產生新題目，請重試。');
+    }
+    const api = {groups, grouped, chooseOne};
+    if (typeof module === 'object' && module.exports) module.exports = api;
+    else root.S4PickCore = api;
+  })(typeof globalThis !== 'undefined' ? globalThis : this);
+  </script>
   <script>
   (function () {
     'use strict';
-    const core = S4OnlineCore, host = document.getElementById('questions');
+    const core = S4OnlineCore, pick = S4PickCore, generator = HolidayWorksheetGenerator;
+    const host = document.getElementById('questions'), single = document.getElementById('single-question');
+    const panel = document.getElementById('pick-panel'), groups = document.getElementById('pick-groups');
     const progress = document.getElementById('progress'), error = document.getElementById('error');
-    let correct = 0, generation = 0;
-    function typeset() {
-      if (window.MathJax && MathJax.typesetPromise) MathJax.typesetPromise([host]).catch(() => {});
-    }
+    const order = generator.orders.s4.basic, totals = order.map(() => ({done:0, right:0}));
+    const statuses = order.map(() => ''), badges = [];
+    let correct = 0, items = [], selected = -1, singleItem = null;
     function el(tag, text, cls) {
       const n = document.createElement(tag);
       if (text !== undefined) n.textContent = text;
@@ -373,81 +419,153 @@
       return n;
     }
     function button(text, cls) {
-      const b = el('button', text, cls); b.type = 'button'; return b;
+      const b = el('button',text,cls); b.type = 'button'; return b;
     }
-    function update() { progress.textContent = '已答對 ' + correct + '／26'; }
-    function render() {
-      try {
-        const data = core.choose(HolidayWorksheetGenerator, HolidayS4Xmas2026);
-        if (window.MathJax && MathJax.typesetClear) MathJax.typesetClear([host]);
-        host.replaceChildren(); correct = 0; update(); error.hidden = true;
-        const token = ++generation;
-        data.items.forEach((q, index) => {
-          const id = HolidayWorksheetGenerator.orders.s4.basic[index], type = core.types[id];
-          if (!core.checkStem(id,q[0]) || !type) throw Error('題型資料不符。');
-          const card = el('section', undefined, 'question'), title = el('h2','第 ' + (index+1) + ' 題');
-          const stem = el('p',q[0],'stem'); card.append(title,stem);
-          const form = el('form'), fields = el('div',undefined,'fields'), inputs = [];
-          function input(label, numeric) {
-            const wrap = el('label',label), n = el('input');
-            n.type = 'text'; n.autocomplete = 'off'; n.setAttribute('aria-label','第 ' + (index+1) + ' 題 ' + label);
-            if (numeric) n.inputMode = 'text';
-            wrap.append(n); fields.append(wrap); inputs.push(n); return n;
-          }
-          if (type === 'coordinate') { input('x',true); input('y',true); }
-          else if (type === 'roots') { input('第一根',true); input('第二根',true); }
-          else if (type === 'inequality') {
-            const sel = el('select'); sel.setAttribute('aria-label','不等式符號');
-            [['','選符號'],['>','>'],['<','<'],['>=','≥'],['<=','≤']].forEach(([v,t]) => {
-              const o = el('option',t); o.value = v; sel.append(o);
-            });
-            fields.append(sel); inputs.push(sel); input('數值',true);
-          } else input(type === 'subject' ? '答案（以 b= 開頭）' : '答案', type === 'number');
-          form.append(fields);
-          if (!['number','coordinate','roots','inequality'].includes(type)) {
-            const n = inputs[0], symbols = el('div',undefined,'symbols');
-            [['√','sqrt('],['^','^'],['i','i'],['−','−'],['(','('],[')',')'],['/','/']].forEach(([label,value]) => {
-              const b = button(label); b.addEventListener('click', () => {
-                n.focus(); n.setRangeText(value,n.selectionStart,n.selectionEnd,'end');
-              }); symbols.append(b);
-            });
-            form.append(symbols,el('p','輸入示範：(x-3)(x+3)、4√3、x^2-6x+9','example'));
-          }
-          const actions = el('div',undefined,'actions'), check = button('核對','primary'), reveal = button('顯示答案');
-          check.type = 'submit'; reveal.hidden = true;
-          const feedback = el('p',undefined,'feedback'), answer = el('p',q[1],'answer');
-          feedback.setAttribute('role','status'); answer.hidden = true;
-          let attempts = 0, solved = false;
-          form.addEventListener('submit', e => {
-            e.preventDefault(); if (solved || token !== generation) return;
-            let vals = inputs.map(n => n.value);
-            const result = core.grade(id,vals,q[1]);
-            if (result.correct) {
-              solved = true; correct++; update(); check.disabled = true;
-              feedback.className = 'feedback right'; feedback.textContent = '正確';
-            } else if (result.unreadable) {
-              feedback.className = 'feedback wrong';
-              feedback.textContent = '未能讀取輸入，請參考輸入示範';
-            } else {
-              attempts++; feedback.className = 'feedback wrong';
-              feedback.textContent = result.format ? '數值對，但未符合題目要求的形式' : '不正確，請再試。';
-              if (attempts >= 2) reveal.hidden = false;
-            }
-          });
-          reveal.addEventListener('click', () => { answer.hidden = false; typeset(); });
-          actions.append(check,reveal); form.append(actions,feedback,answer); card.append(form); host.append(card);
-        });
-        typeset();
-      } catch (e) {
-        host.replaceChildren(); error.textContent = '練習無法載入：' + e.message; error.hidden = false;
+    function typeset() {
+      if (window.MathJax && MathJax.typesetPromise) MathJax.typesetPromise([host,single]).catch(() => {});
+    }
+    function clearMath(node) {
+      if (window.MathJax && MathJax.typesetClear) MathJax.typesetClear([node]);
+      node.replaceChildren();
+    }
+    function update() {
+      progress.textContent = '已答對 ' + correct + '／26';
+      badges.forEach((b,i) => {
+        b.querySelector('small').textContent = statuses[i] === 'right' ? '已答對' : statuses[i] === 'wrong' ? '錯題' : '';
+      });
+    }
+    function showMode(mode) {
+      panel.hidden = mode === 'single';
+      host.hidden = mode !== 'full';
+      single.hidden = mode !== 'single';
+      error.hidden = true;
+      document.getElementById('to-pick').hidden = false;
+      document.getElementById('to-full').hidden = false;
+      document.getElementById('redo').hidden = mode !== 'full';
+      progress.hidden = mode !== 'full';
+      window.scrollTo(0,0);
+      typeset();
+    }
+    function showError(e) {
+      error.textContent = '練習無法載入：' + e.message; error.hidden = false;
+    }
+    function makeCard(q,index,isSingle) {
+      const id = order[index], type = core.types[id];
+      if (!core.checkStem(id,q[0]) || !type) throw Error('題型資料不符。');
+      const card = el('section',undefined,'question'), title = el('h2','第 ' + (index+1) + ' 題');
+      card.append(title,el('p',q[0],'stem'));
+      const counter = el('p',undefined,'muted');
+      function updateCounter() {
+        counter.textContent = '已做 ' + totals[index].done + ' 次／答對 ' + totals[index].right + ' 次';
       }
+      if (isSingle) { updateCounter(); card.append(counter); }
+      const form = el('form'), fields = el('div',undefined,'fields'), inputs = [];
+      function input(label, numeric) {
+        const wrap = el('label',label), n = el('input');
+        n.type = 'text'; n.autocomplete = 'off'; n.setAttribute('aria-label','第 ' + (index+1) + ' 題 ' + label);
+        if (numeric) n.inputMode = 'text';
+        wrap.append(n); fields.append(wrap); inputs.push(n); return n;
+      }
+      if (type === 'coordinate') { input('x',true); input('y',true); }
+      else if (type === 'roots') { input('第一根',true); input('第二根',true); }
+      else if (type === 'inequality') {
+        const sel = el('select'); sel.setAttribute('aria-label','不等式符號');
+        [['','選符號'],['>','>'],['<','<'],['>=','≥'],['<=','≤']].forEach(([v,t]) => {
+          const o = el('option',t); o.value = v; sel.append(o);
+        });
+        fields.append(sel); inputs.push(sel); input('數值',true);
+      } else input(type === 'subject' ? '答案（以 b= 開頭）' : '答案',type === 'number');
+      form.append(fields);
+      if (!['number','coordinate','roots','inequality'].includes(type)) {
+        const n = inputs[0], symbols = el('div',undefined,'symbols');
+        [['√','sqrt('],['^','^'],['i','i'],['−','−'],['(','('],[')',')'],['/','/']].forEach(([label,value]) => {
+          const b = button(label); b.addEventListener('click', () => {
+            n.focus(); n.setRangeText(value,n.selectionStart,n.selectionEnd,'end');
+          }); symbols.append(b);
+        });
+        form.append(symbols,el('p','輸入示範：(x-3)(x+3)、4√3、x^2-6x+9','example'));
+      }
+      const actions = el('div',undefined,'actions'), check = button('核對','primary'), reveal = button('顯示答案');
+      check.type = 'submit'; reveal.hidden = true;
+      const feedback = el('p',undefined,'feedback'), answer = el('p',q[1],'answer');
+      feedback.setAttribute('role','status'); answer.hidden = true;
+      const next = button('再做一題（換數字）'), other = button('選其他題目');
+      next.hidden = true;
+      let attempts = 0, solved = false;
+      form.addEventListener('submit', e => {
+        e.preventDefault(); if (solved) return;
+        const result = core.grade(id,inputs.map(n => n.value),q[1]);
+        if (result.unreadable) {
+          feedback.className = 'feedback wrong'; feedback.textContent = '未能讀取輸入，請參考輸入示範';
+          return;
+        }
+        totals[index].done++; attempts++;
+        if (result.correct) {
+          solved = true; totals[index].right++; check.disabled = true;
+          if (!isSingle) { correct++; statuses[index] = 'right'; update(); }
+          feedback.className = 'feedback right'; feedback.textContent = '正確';
+          if (isSingle) next.hidden = false;
+        } else {
+          if (!isSingle) { statuses[index] = 'wrong'; update(); }
+          feedback.className = 'feedback wrong';
+          feedback.textContent = result.format ? '數值對，但未符合題目要求的形式' : '不正確，請再試。';
+          if (attempts >= 2) reveal.hidden = false;
+        }
+        if (isSingle) updateCounter();
+      });
+      reveal.addEventListener('click', () => {
+        answer.hidden = false;
+        if (isSingle) next.hidden = false;
+        typeset();
+      });
+      if (isSingle) {
+        next.addEventListener('click', () => {
+          try {
+            singleItem = pick.chooseOne(generator,HolidayS4Xmas2026,index,singleItem[0]);
+            drawSingle(); error.hidden = true;
+          } catch (e) { showError(e); }
+        });
+        other.addEventListener('click', () => showMode('pick'));
+      }
+      actions.append(check,reveal); form.append(actions,feedback,answer);
+      card.append(form);
+      if (isSingle) { const nav = el('div',undefined,'actions'); nav.append(next,other); card.append(nav); }
+      return card;
     }
-    document.getElementById('redo').addEventListener('click', () => { render(); window.scrollTo(0,0); });
+    function drawSingle() {
+      clearMath(single); single.append(makeCard(singleItem,selected,true)); typeset();
+    }
+    function openSingle(index) {
+      try {
+        singleItem = pick.chooseOne(generator,HolidayS4Xmas2026,index);
+        selected = index; drawSingle(); showMode('single');
+      } catch (e) { showError(e); }
+    }
+    function renderFull() {
+      try {
+        const data = core.choose(generator,HolidayS4Xmas2026);
+        clearMath(host); items = data.items; correct = 0; statuses.fill(''); update();
+        items.forEach((q,i) => host.append(makeCard(q,i,false)));
+        showMode('full');
+      } catch (e) { showError(e); }
+    }
+    pick.grouped(order).forEach(({label,numbers}) => {
+      const group = el('section',undefined,'pick-group'), buttons = el('div',undefined,'pick-buttons');
+      group.append(el('h3',label),buttons);
+      numbers.forEach(n => {
+        const b = button('第 ' + n + ' 題'); b.append(el('small',''));
+        b.addEventListener('click', () => openSingle(n-1)); badges[n-1] = b; buttons.append(b);
+      });
+      groups.append(group);
+    });
+    document.getElementById('to-pick').addEventListener('click', () => showMode('pick'));
+    document.getElementById('to-full').addEventListener('click', () => showMode('full'));
+    document.getElementById('redo').addEventListener('click', renderFull);
     const mj = document.getElementById('MathJax-script');
     mj.addEventListener('load', () => {
       if (window.MathJax && MathJax.startup) MathJax.startup.promise.then(typeset);
     });
-    render();
+    renderFull();
     if (window.MathJax && MathJax.startup && MathJax.startup.promise) MathJax.startup.promise.then(typeset);
   })();
   </script>
