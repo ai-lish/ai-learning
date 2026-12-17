@@ -35,6 +35,9 @@
     .answer input { min-width:0; flex:1; width:100px; height:48px; border:1px solid var(--line); border-radius:8px; padding:8px; background:white; color:var(--ink); }
     .keys { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:6px; margin:12px 0; }
     .keys button { padding:6px 2px; }
+    .keys .variable-key { font-family:"Times New Roman",serif; font-style:italic; font-size:1.3rem; }
+    .keys .multiply-key { font-family:system-ui,sans-serif; font-style:normal; font-size:1.4rem; }
+    .answer-preview { min-height:44px; min-width:0; max-width:100%; overflow-wrap:anywhere; overflow-x:auto; margin:8px 0; color:var(--ink); font-size:1.2rem; }
     .feedback { border-left:4px solid var(--good); background:#E7F4EC; padding:12px; margin:12px 0; overflow-wrap:anywhere; }
     .feedback.wrong { border-color:var(--bad); background:#FBEAE8; }
     .choices { display:flex; gap:10px; margin:14px 0; }
@@ -84,6 +87,7 @@
           <input id="answer" aria-label="答案" inputmode="none" autocomplete="off">
           <span id="suffix"></span>
         </div>
+        <div class="answer-preview" id="answer-preview-line" aria-live="polite" hidden></div>
         <div class="keys" id="keys" aria-label="虛擬鍵盤"></div>
       </div>
       <div id="choices" class="choices" hidden></div>
@@ -112,6 +116,92 @@
   <p><a href="../index.html">返回網站首頁</a></p>
   <noscript>請啟用 JavaScript 以進行練習。</noscript>
 </main>
+<script id="answer-preview">
+function answerToTex(input) {
+  // Accept a small mathematical vocabulary. All other characters are discarded.
+  const s=String(input ?? '').slice(0,256).replace(/−|–|－/g,'-')
+    .replace(/\^\{([a-zA-Z0-9.+-]*)\}/g,'^($1)')
+    .replace(/[^a-zA-Z0-9.+\-×÷%/^()]/g,'');
+  let i=0;
+  const symbol=c=>({'×':'\\times ','÷':'\\div ','%':'\\%','^':'\\,'}[c] || c);
+  function atom(depth) {
+    if (depth>24 || i>=s.length) return '';
+    if (s[i]==='(') {
+      i++;
+      const inner=expression(depth+1);
+      if (s[i]===')') i++;
+      return '\\left('+inner+'\\right)';
+    }
+    const match=/^(?:\d+(?:\.\d*)?|\.\d+|[a-zA-Z]+)/.exec(s.slice(i));
+    if (!match) return '';
+    i+=match[0].length;
+    return match[0];
+  }
+  function power(depth) {
+    let value=atom(depth);
+    if (value && s[i]==='^') {
+      i++;
+      let exponent='';
+      if (s[i]==='(' && depth<24) {
+        i++;
+        exponent=expression(depth+1);
+        if (s[i]===')') i++;
+      } else if (i<s.length) {
+        const m=/^[a-zA-Z0-9]+/.exec(s.slice(i));
+        if (m) { exponent=m[0]; i+=m[0].length; }
+      }
+      if (exponent) value+='^{'+exponent+'}';
+      else value+='\\,';
+    }
+    return value;
+  }
+  function fractionOperand(value) {
+    if (!value.startsWith('\\left(') || !value.endsWith('\\right)')) return value;
+    let level=0;
+    const tokens=/\\left\(|\\right\)/g;
+    let match;
+    while ((match=tokens.exec(value))) {
+      level+=match[0]==='\\left('?1:-1;
+      if (level===0 && tokens.lastIndex<value.length) return value;
+    }
+    return level===0 ? value.slice(6,-7) : value;
+  }
+  function product(depth) {
+    let value=power(depth);
+    if (!value) return '';
+    while (i<s.length && /[a-zA-Z0-9.(]/.test(s[i])) {
+      const next=power(depth);
+      if (!next) break;
+      value+=next;
+    }
+    return value;
+  }
+  function expression(depth) {
+    let out='';
+    while (i<s.length && s[i]!==')') {
+      const before=i;
+      let value=product(depth);
+      if (value && s[i]==='/') {
+        const slash=i++;
+        const denominator=product(depth);
+        if (denominator) value='\\frac{'+fractionOperand(value)+'}{'+fractionOperand(denominator)+'}';
+        else { i=slash+1; value+='/'; }
+      }
+      if (i===before) { out+=symbol(s[i]); i++; }
+      else out+=value;
+    }
+    return out;
+  }
+  // Unmatched closing parentheses are harmless while typing.
+  let result='';
+  while (i<s.length) {
+    const before=i;
+    result+=expression(0);
+    if (i===before) { result+='\\, )'; i++; }
+  }
+  return result;
+}
+</script>
 <script id="answer-rules">
 // This same script is loaded by the Node tests.
 function checkXmasAnswer(kind, input, expected) {
@@ -194,6 +284,22 @@ document.addEventListener('DOMContentLoaded', () => {
       typesetting=typesetting.then(()=>MathJax.typesetPromise([el])).catch(console.error);
     }
   }
+  let previewVersion=0;
+  function updatePreview() {
+    const version=++previewVersion, line=$('answer-preview-line');
+    const value=$('answer').value.trim();
+    // Serialize clearing and rendering with the other MathJax work.
+    typesetting=typesetting.then(async()=>{
+      if (version!==previewVersion) return;
+      if (window.MathJax && MathJax.typesetClear) MathJax.typesetClear([line]);
+      line.replaceChildren();
+      line.hidden=!value || $('input-area').hidden;
+      if (line.hidden) return;
+      line.textContent='你的答案：$\\displaystyle '+answerToTex(value)+'$';
+      if (window.MathJax && MathJax.typesetPromise) await MathJax.typesetPromise([line]);
+    }).catch(console.error);
+  }
+  $('answer').addEventListener('input',updatePreview);
   function newSet(indices) {
     const next=previous.slice();
     const usedCodes=new Set();
@@ -242,6 +348,7 @@ document.addEventListener('DOMContentLoaded', () => {
   function render() {
     const single=mode==='single', item=single?singleItem:items[cursor], k=item.kind;
     checked=false; selected=''; $('answer').value=''; $('answer').disabled=false;
+    updatePreview();
     $('progress-text').textContent=single?'選題練習 · 第 '+(item.pos+1)+' 題 · '+item.group:'第 '+(cursor+1)+'／'+items.length+' 題';
     const stats=singleStats[item.pos];
     $('score').textContent=single?'已做 '+stats.attempts+' 次，答對 '+stats.correct+' 次':'得分 '+active.filter(x=>x.correct).length;
@@ -271,6 +378,11 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   for (const key of keys) {
     const b=document.createElement('button'); b.textContent=key;
+    if (key==='x' || key==='n') {
+      b.className='variable-key'; b.setAttribute('aria-label','變數 '+key);
+    } else if (key==='×') {
+      b.className='multiply-key'; b.setAttribute('aria-label','乘號');
+    }
     b.onclick=()=>{
       if (checked) return;
       const input=$('answer'), start=input.selectionStart, end=input.selectionEnd;
@@ -278,6 +390,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (start===end && start>0) input.setSelectionRange(start-1,end);
         input.setRangeText('',input.selectionStart,input.selectionEnd,'end');
       } else input.setRangeText(key==='÷' && (mode==='single'?singleItem:items[cursor]).kind==='fraction' ? '/' : key,input.selectionStart,input.selectionEnd,'end');
+      updatePreview();
     };
     $('keys').append(b);
   }
@@ -303,6 +416,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const box=$('feedback'); box.hidden=false; box.className='feedback'+(correct?'':' wrong');
     box.replaceChildren();
     const label=document.createElement('strong'); label.textContent=correct?'答對了。':'答錯了。'; box.append(label);
+    const mine=document.createElement('p');
+    mine.textContent='你的答案：'+((k==='choice'||k==='compare')?input:'$\\displaystyle '+answerToTex(input)+'$');
+    box.append(mine);
     const p=document.createElement('p'); p.textContent='正確答案：'+(k==='compare'?expected:item.q[1]); box.append(p);
     drawMath(box);
     if (mode==='single') {
