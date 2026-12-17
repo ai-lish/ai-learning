@@ -7,7 +7,7 @@
 
   function filename(date, className, answers, today, version, series) {
     var stamp = /^\d{4}-\d{2}-\d{2}$/.test(date || '') ? date : today;
-    return String(stamp).replace(/-/g, '') + '_' + className + '_聖誕假期功課' + (series === 'formal' ? '_' + version : '_練習' + version) + (answers ? '_答案' : '');
+    return String(stamp).replace(/-/g, '') + '_' + className + '_聖誕假期功課' + '_' + version + (answers ? '_答案' : '');
   }
 
   function pageStarts(data) {
@@ -28,8 +28,12 @@
     if (!match) return null;
     return [match[1]+(match[2]?'$'+match[2]+'$':''),'$='+match[3]+'$'+match[4]];
   }
-  function rebuildLine(meta, seriesLabel) {
-    return '重建：' + meta.assessmentId + ' · ' + seriesLabel + ' · ' + meta.version + ' · 指紋 ' + meta.version;
+  function rebuildLine(meta) {
+    return '重建：' + meta.assessmentId + ' · 指紋 ' + meta.version;
+  }
+  function heading(data, settings, answers) {
+    return (settings.schoolName || '') + '　' + settings.year + ' ' + data.gradeLabel + '數學　' + data.title +
+      (answers ? '（指紋 ' + settings.version + '）　答案' : '');
   }
   function render(data, settings, answers, appendMathText) {
     function el(tag, cls, text) {
@@ -45,12 +49,10 @@
     }
     function page() {
       var node = el('section', 'print-page worksheet-page ' + (answers ? 'answer-page' : 'exam-page'));
-      var seriesLabel = settings.series === 'formal' ? '正式' : '練習';
-      node.appendChild(el('header', 'worksheet-heading',
-        (settings.schoolName || '') + '　' + settings.year + ' ' + data.gradeLabel + '數學　' + data.title + ('（' + (settings.series === 'formal' ? '正式版　指紋 ' : '練習　指紋 ') + settings.version + '）') + (answers ? '　答案' : '')));
+      node.appendChild(el('header', 'worksheet-heading', heading(data, settings, answers)));
       if (answers && pages.length === 0 && settings.rebuildMetadata) {
         var meta = settings.rebuildMetadata;
-        node.appendChild(el('small', 'paper-rebuild-metadata', rebuildLine(meta, seriesLabel)));
+        node.appendChild(el('small', 'paper-rebuild-metadata', rebuildLine(meta)));
       }
       return node;
     }
@@ -186,5 +188,5 @@
       scale(low);
     });
   }
-  return { filename: filename, pageStarts: pageStarts, render: render, answerParts:answerParts, splitEquality:splitEquality, rebuildLine:rebuildLine, fitPages:fitPages };
+  return { heading: heading, filename: filename, pageStarts: pageStarts, render: render, answerParts:answerParts, splitEquality:splitEquality, rebuildLine:rebuildLine, fitPages:fitPages };
 });

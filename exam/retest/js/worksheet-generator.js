@@ -555,6 +555,7 @@
       return {source:data,version:'V'+cycle,questionParameters:row,variationTypes:types};
     }
     function checked(code,series) {
+      if (code===formalCode) series='formal';
       var result=raw(code,series);
       if (series!=='formal') {
         verifyParameters(grade,result.questionParameters);
@@ -566,6 +567,7 @@
       return result;
     }
     function generate(code,series) {
+      if (code===formalCode) series='formal';
       var result=checked(code,series);
       if (series!=='formal') result.source=revised(result.source,grade,false);
       var order=orders[grade], variation={};

@@ -29,7 +29,8 @@
       'worksheet.s1.description': '工作紙 · 第 1–4、7、8 章',
       'worksheet.s4.description': '工作紙 · 初中基礎及第 1–5 章',
       'worksheet.group': '假期功課',
-      'worksheet.codeHelp': '輸入六位指紋碼；正式版使用固定內容指紋。',
+      'worksheet.fingerprint': '指紋碼',
+      'worksheet.codeHelp': '輸入六位指紋碼；紙本版指紋：{code}。',
       'worksheet.invalidCode': '指紋碼無效。請輸入六位有效指紋碼。',
       'worksheet.open': '開啟',
       'worksheet.year': '學年',
@@ -201,7 +202,8 @@
       'worksheet.s1.description': 'Worksheet · Chapters 1–4, 7 and 8',
       'worksheet.s4.description': 'Worksheet · Junior foundations and Chapters 1–5',
       'worksheet.group': 'Holiday homework',
-      'worksheet.codeHelp': 'Enter the six-character fingerprint code.',
+      'worksheet.fingerprint': 'Fingerprint code',
+      'worksheet.codeHelp': 'Enter a six-character fingerprint code. Printed copy: {code}.',
       'worksheet.invalidCode': 'Invalid fingerprint code. Enter a valid six-character code.',
       'worksheet.open': 'Open',
       'worksheet.year': 'Academic year',
@@ -637,6 +639,10 @@
       element.textContent = translate(element.dataset.i18n);
     });
     updatePaperActionLabel();
+    if (elements.assessmentSelect) {
+      updateWorksheetMode(assessmentById(elements.assessmentSelect.value));
+      updateVersionHelp(elements.assessmentSelect.value);
+    }
     Array.prototype.forEach.call(document.querySelectorAll('[data-i18n-aria]'), function (element) {
       element.setAttribute('aria-label', translate(element.dataset.i18nAria));
     });
@@ -1370,7 +1376,9 @@
 
   function updateRandomVersionControl() {
     if (!elements.randomVersionButton || !elements.randomVersionNote) return;
-    var isRetest = elements.seriesSelect && elements.seriesSelect.value === 'retest';
+    var selectedAssessment = assessmentById(elements.assessmentSelect.value);
+    var isRetest = !!(selectedAssessment && selectedAssessment.worksheet) ||
+      (elements.seriesSelect && elements.seriesSelect.value === 'retest');
     var hasAssessment = elements.assessmentSelect && !!elements.assessmentSelect.value;
     elements.randomVersionButton.hidden = !isRetest || !hasAssessment;
     elements.randomVersionButton.disabled = !isRetest || !hasAssessment;
@@ -1387,9 +1395,9 @@
     generator.classList.toggle('generator--worksheet', active);
     byId('worksheet-settings').hidden = !active;
     document.querySelector('.worksheet-actions').hidden = !active;
-    var formal = active && elements.seriesSelect.value === 'formal';
-    elements.versionInput.readOnly = formal;
-    generator.classList.toggle('generator--worksheet-formal', formal);
+    generator.classList.remove('generator--worksheet-formal');
+    var versionLabel=elements.versionInput.parentNode.querySelector('[data-i18n]');
+    if (versionLabel) versionLabel.textContent=translate(active ? 'worksheet.fingerprint' : 'field.version');
     if (active && worksheetSelection !== assessment.id) {
       byId('worksheet-class').value = assessment.defaultClass;
       worksheetSelection = assessment.id;
@@ -1401,16 +1409,15 @@
     var assessment = assessmentById(assessmentId);
     updateWorksheetMode(assessment);
     if (assessment && assessment.worksheet) {
-      if (series === 'formal') {
-        var worksheetModule=await loadModule(assessment);
-        if (request!==versionChoiceEpoch) return false;
-        elements.versionInput.value = worksheetModule.formalCode;
-        updateRandomVersionControl();
-        return refreshPreview();
+      randomVersionFallbackUsed = false;
+      var worksheetModule=await loadModule(assessment);
+      if (request!==versionChoiceEpoch) return false;
+      var code=worksheetModule.formalCode;
+      if (avoidCurrentVersion !== undefined) {
+        do { code=window.HolidayWorksheetGenerator.randomCode(); } while (code===avoidCurrentVersion);
       }
-      var code;
-      do { code=window.HolidayWorksheetGenerator.randomCode(); } while (code===avoidCurrentVersion);
       elements.versionInput.value=code;
+      elements.versionHelp.textContent=translate('worksheet.codeHelp',{code:worksheetModule.formalCode});
       updateRandomVersionControl();
       return refreshPreview();
     }
@@ -1449,7 +1456,11 @@
       return;
     }
     if (assessment.worksheet) {
-      elements.versionHelp.textContent=translate('worksheet.codeHelp');
+      elements.versionHelp.textContent=translate('worksheet.invalidCode');
+      loadModule(assessment).then(function (module) {
+        if (elements.assessmentSelect.value===assessmentId)
+          elements.versionHelp.textContent=translate('worksheet.codeHelp',{code:module.formalCode});
+      });
       return;
     }
     var fixedThrough = assessment.firstGeneratedVersion - 1;
@@ -2899,7 +2910,6 @@
     var assessment = assessmentById(elements.assessmentSelect.value);
     if (!assessment || !currentResult) return false;
     if (assessment.worksheet) {
-      if (elements.seriesSelect.value === 'formal') return false;
       return assignDefaultVersion(assessment.id, elements.seriesSelect.value, currentResult.version);
     }
     var currentMatch = currentResult.version.match(/^V([1-9][0-9]*)$/);
@@ -2915,7 +2925,7 @@
     try {
       var module = await loadModule(assessment);
       if (epoch !== renderEpoch) return false;
-      var series = elements.seriesSelect.value;
+      var series = 'retest';
       var result = module.generate(elements.versionInput.value.trim(), series);
       if (!module.verify(result.version, series).valid) throw Error('Invalid worksheet');
       var data = result.worksheetData;
@@ -2954,7 +2964,7 @@
       return true;
     } catch (error) {
       if (epoch === renderEpoch) {
-        var message = /invalid.*code/i.test(String(error && error.message)) ? 'worksheet.invalidCode' : 'worksheet.codeHelp';
+        var message = 'worksheet.invalidCode';
         elements.printRoot.replaceChildren(makePlaceholder(message, true));
         setSelectionStatus(message, true);
       }
@@ -3279,11 +3289,10 @@
     var id=card.dataset.holidayCard;
     if (!(assessmentById(id) || {}).worksheet) return;
     elements.assessmentSelect.value=id;
-    elements.seriesSelect.value='formal';
     updateSchoolDefaultForAssessment(id);
     updateVersionHelp(id);
     updatePaperActionLabel();
-    await assignDefaultVersion(id,'formal');
+    await assignDefaultVersion(id, elements.seriesSelect.value);
     byId('generator').scrollIntoView({block:'start'});
     byId('generator-title').setAttribute('tabindex','-1');
     byId('generator-title').focus({preventScroll:true});
@@ -3350,7 +3359,7 @@
     });
     elements.randomVersionButton.addEventListener('click', function () {
       var assessmentId = elements.assessmentSelect.value;
-      if (assessmentId && elements.seriesSelect.value === 'retest') {
+      if (assessmentId && ((assessmentById(assessmentId) || {}).worksheet || elements.seriesSelect.value === 'retest')) {
         assignDefaultVersion(assessmentId, 'retest', elements.versionInput.value.trim());
       }
     });
